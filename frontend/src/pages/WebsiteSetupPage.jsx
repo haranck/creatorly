@@ -1,19 +1,23 @@
 import { useEffect, useState } from 'react';
-import { Check } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { LogOut } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import * as creatorApi from '../api/creator.api.js';
 import { OnboardingStepper } from '../components/OnboardingStepper.jsx';
 import { WebsitePreviewCard } from '../components/WebsitePreviewCard.jsx';
-import {
-  FONT_OPTIONS,
-  THEME_OPTIONS,
-  WEBSITE_FEATURE_ITEMS,
-} from '../constants/websiteThemes.js';
+import { Button } from '../components/ui/Button.jsx';
+import { LoadingSpinner } from '../components/ui/LoadingSpinner.jsx';
+import { Navbar } from '../components/ui/Navbar.jsx';
+import { CustomizationPanel } from '../components/website-preview/CustomizationPanel.jsx';
+import { WebsiteFeaturesCard } from '../components/website-preview/WebsiteFeaturesCard.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useToast } from '../context/ToastContext.jsx';
 
 export function WebsiteSetupPage() {
   const { creator, setSessionData, signOut } = useAuth();
+  const { showToast } = useToast();
   const navigate = useNavigate();
+  const location = useLocation();
+  const isEditingExisting = Boolean(location.state?.editMode && creator?.isWebsiteSetupCompleted);
 
   const [themeColor, setThemeColor] = useState(creator?.themeColor || 'purple');
   const [fontFamily, setFontFamily] = useState(creator?.fontFamily || 'Geist');
@@ -58,6 +62,7 @@ export function WebsiteSetupPage() {
       setSessionData({ creator: res.data.creator, nextStep: res.data.nextStep });
     } catch (err) {
       setError(err.message);
+      showToast(err.message, 'error');
     } finally {
       setSavingSelection(false);
     }
@@ -79,9 +84,11 @@ export function WebsiteSetupPage() {
     try {
       const res = await creatorApi.completeWebsiteSetup({ themeColor, fontFamily });
       setSessionData({ creator: res.data.creator, nextStep: res.data.nextStep });
+      showToast('Your Creatorly website is ready!', 'success');
       navigate('/dashboard', { replace: true });
     } catch (err) {
       setError(err.message);
+      showToast(err.message, 'error');
     } finally {
       setCompleting(false);
     }
@@ -92,141 +99,87 @@ export function WebsiteSetupPage() {
   };
 
   return (
-    <div className="page-shell">
-      <header className="topbar">
-        <div className="brand-mark">
-          <span className="brand-dot">C</span>
-          <span>Creatorly</span>
-        </div>
-        <button type="button" className="btn btn-ghost" onClick={signOut}>
-          Log out
-        </button>
-      </header>
+    <div className="flex min-h-screen flex-col bg-[#FAFAFB]">
+      <Navbar
+        rightSlot={
+          <div className="flex items-center gap-2">
+            {isEditingExisting && (
+              <Button variant="secondary" size="sm" onClick={() => navigate('/dashboard')}>
+                Back to Dashboard
+              </Button>
+            )}
+            <Button variant="ghost" size="sm" onClick={signOut}>
+              <LogOut size={15} />
+              <span className="hidden sm:inline">Log out</span>
+            </Button>
+          </div>
+        }
+      />
 
-      <OnboardingStepper currentStep="website" />
+      {!isEditingExisting && <OnboardingStepper currentStep="website" />}
 
-      <main className="website-builder-wrap">
-        <div style={{ marginBottom: '26px' }}>
-          <h1 className="title" style={{ fontSize: '2rem' }}>
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 lg:py-10">
+        {/* Centered Heading & Subtitle */}
+        <div className="mx-auto mb-8 max-w-xl text-center">
+          <h1 className="text-2xl font-bold tracking-tight text-[#111827] sm:text-3xl">
             Here&apos;s your website
           </h1>
-          <p className="subtitle" style={{ marginBottom: 0 }}>
+          <p className="mt-2 text-sm text-[#6B7280] sm:text-base">
             Preview and customize the look — you can always change this later.
           </p>
         </div>
 
-        {error && <div className="alert alert-error">{error}</div>}
+        {error && (
+          <div className="mx-auto mb-6 max-w-4xl rounded-xl border border-[#fecaca] bg-[#fef2f2] px-4 py-3 text-sm font-medium text-[#b91c1c]">
+            {error}
+          </div>
+        )}
 
-        <div className="builder-grid">
-          <section aria-label="Website preview">
+        <div className="grid grid-cols-1 items-start gap-7 lg:grid-cols-12">
+          {/* Left Column: Browser Preview + Action Buttons Below Preview */}
+          <div className="space-y-5 lg:col-span-8">
             <WebsitePreviewCard
               creator={creator}
               themeColor={themeColor}
               fontFamily={fontFamily}
             />
-          </section>
 
-          <aside className="panel-card" aria-label="Make It Yours customization">
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                marginBottom: '18px',
-              }}
-            >
-              <h2 style={{ margin: 0, fontSize: '1.25rem' }}>Make It Yours</h2>
-              {savingSelection && (
-                <span className="field-hint" style={{ fontWeight: 500 }}>
-                  Saving...
-                </span>
-              )}
-            </div>
-
-            <div style={{ marginBottom: '22px' }}>
-              <h3 className="section-heading">Color</h3>
-              <div className="swatch-grid">
-                {THEME_OPTIONS.map((option) => {
-                  const selected = themeColor === option.id;
-                  return (
-                    <button
-                      key={option.id}
-                      type="button"
-                      disabled={loadingSettings || completing}
-                      className={`option-pill ${selected ? 'selected' : ''}`}
-                      onClick={() => handleSelectColor(option.id)}
-                      aria-pressed={selected}
-                    >
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '10px' }}>
-                        <span
-                          className="color-dot"
-                          style={{ background: option.primary }}
-                        />
-                        <span>{option.label}</span>
-                      </span>
-                      {selected && <Check size={16} color="#6d28d9" />}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div style={{ marginBottom: '22px' }}>
-              <h3 className="section-heading">Font</h3>
-              <div className="swatch-grid">
-                {FONT_OPTIONS.map((option) => {
-                  const selected = fontFamily === option.id;
-                  return (
-                    <button
-                      key={option.id}
-                      type="button"
-                      disabled={loadingSettings || completing}
-                      className={`option-pill ${selected ? 'selected' : ''}`}
-                      style={{ fontFamily: option.cssFamily }}
-                      onClick={() => handleSelectFont(option.id)}
-                      aria-pressed={selected}
-                    >
-                      <span>{option.label}</span>
-                      {selected && <Check size={16} color="#6d28d9" />}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div>
-              <h3 className="section-heading">What&apos;s Included</h3>
-              <div className="feature-list">
-                {WEBSITE_FEATURE_ITEMS.map((item) => (
-                  <div key={item.description} className="feature-item">
-                    <Check size={16} color="#6d28d9" style={{ marginTop: '2px', flexShrink: 0 }} />
-                    <span>{item.description}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="builder-actions">
+            {/* Bottom Action Buttons below the preview */}
+            <div className="flex flex-col items-stretch justify-center gap-3 pt-1 sm:flex-row sm:items-center">
               <button
                 type="button"
-                className="btn btn-primary"
-                style={{ flex: 1 }}
                 disabled={completing || loadingSettings}
                 onClick={handleCompleteBuilding}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#6D28D9] px-6 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#5B21B6] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {completing ? 'Completing...' : 'Complete Building the Website'}
+                {completing && <LoadingSpinner size="sm" />}
+                <span>{completing ? 'Completing...' : 'Complete Building the Website'}</span>
               </button>
 
               <button
                 type="button"
-                className="btn btn-secondary"
                 disabled={completing}
                 onClick={handleSkipToDashboard}
+                className="inline-flex items-center justify-center rounded-xl border border-[#E5E7EB] bg-white px-6 py-3 text-sm font-semibold text-[#374151] shadow-2xs transition-colors hover:bg-[#F9FAFB] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 Skip to Dashboard
               </button>
             </div>
-          </aside>
+          </div>
+
+          {/* Right Column: Make it yours + Website Features Card */}
+          <div className="space-y-5 lg:col-span-4">
+            <CustomizationPanel
+              themeColor={themeColor}
+              fontFamily={fontFamily}
+              loading={loadingSettings || completing}
+              saving={savingSelection}
+              onSelectColor={handleSelectColor}
+              onSelectFont={handleSelectFont}
+            />
+
+            <WebsiteFeaturesCard />
+          </div>
         </div>
       </main>
     </div>

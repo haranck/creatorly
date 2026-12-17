@@ -1,5 +1,6 @@
 import { Navigate, useLocation } from 'react-router-dom';
-import { useAuth, getRouteForNextStep } from '../context/AuthContext.jsx';
+import { getRouteForNextStep, useAuth } from '../context/AuthContext.jsx';
+import { LoadingSpinner } from './ui/LoadingSpinner.jsx';
 
 export function ProtectedRoute({ children, allowCompletedStep = false, requireProfile = false }) {
   const { creator, nextStep, loading } = useAuth();
@@ -7,8 +8,9 @@ export function ProtectedRoute({ children, allowCompletedStep = false, requirePr
 
   if (loading) {
     return (
-      <div className="centered-container">
-        <p className="subtitle">Loading your Creatorly workspace...</p>
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#F7F4ED] px-4">
+        <LoadingSpinner size="lg" className="text-[#171717]" />
+        <p className="text-sm text-[#8A877F]">Loading your Creatorly workspace...</p>
       </div>
     );
   }

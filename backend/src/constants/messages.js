@@ -26,6 +26,18 @@ export const SUCCESS_MESSAGES = Object.freeze({
   PASSWORD_RESET_OTP_SENT: 'Password reset verification code sent',
   PASSWORD_RESET_CODE_VERIFIED: 'Verification code confirmed. You may now set a new password',
   PASSWORD_RESET_SUCCESS: 'Password updated successfully. Please sign in with your new password',
+  BOOKING_INFO_FETCHED: 'Creator booking details retrieved successfully',
+  BOOKING_SLOTS_FETCHED: 'Available booking slots retrieved successfully',
+  BOOKING_CREATED: 'Booking request submitted successfully',
+  BOOKINGS_FETCHED: 'Bookings retrieved successfully',
+  BOOKING_FETCHED: 'Booking details retrieved successfully',
+  BOOKING_ACCEPTED: 'Booking confirmed successfully',
+  BOOKING_DECLINED: 'Booking declined successfully',
+  BOOKING_COMPLETED: 'Booking marked as completed',
+  AVAILABILITY_FETCHED: 'Availability settings retrieved successfully',
+  AVAILABILITY_UPDATED: 'Availability settings saved successfully',
+  TIME_OFF_ADDED: 'Time off added successfully',
+  TIME_OFF_REMOVED: 'Time off removed successfully',
 });
 
 export const ERROR_MESSAGES = Object.freeze({
@@ -74,4 +86,12 @@ export const ERROR_MESSAGES = Object.freeze({
   INVALID_RESET_TOKEN: 'Invalid or expired password reset token',
   RESET_TOKEN_USED: 'This password reset token has already been used. Please request a new code',
   EXPIRED_RESET_TOKEN: 'Password reset session has expired. Please request a new code',
+  SERVICE_NOT_FOUND: 'Requested session service was not found or is inactive',
+  BOOKING_NOT_FOUND: 'Booking not found',
+  SLOT_UNAVAILABLE: 'This time slot is no longer available. Please choose another time',
+  INVALID_BOOKING_STATUS_TRANSITION: 'This booking can no longer be updated in its current status',
+  BOOKING_OVERLAP_CONFLICT: 'You already have another confirmed booking overlapping this time slot',
+  TIME_OFF_NOT_FOUND: 'Time-off entry not found',
+  INVALID_TIME_RANGE: 'End time must be after start time',
+  INVALID_DATE_RANGE: 'End date cannot be earlier than start date',
 });

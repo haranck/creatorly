@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { Button } from './ui/Button.jsx';
+import { Modal } from './ui/Modal.jsx';
 
 const STAGE_SIZE = 260;
 const OUTPUT_SIZE = 512;
@@ -20,8 +22,6 @@ export function ImageCropModal({ file, onCancel, onConfirm }) {
     setOffset({ x: 0, y: 0 });
     return () => URL.revokeObjectURL(url);
   }, [file]);
-
-  if (!file) return null;
 
   const baseScale =
     imageMeta.width && imageMeta.height
@@ -68,7 +68,7 @@ export function ImageCropModal({ file, onCancel, onConfirm }) {
     const drawX = OUTPUT_SIZE / 2 - drawWidth / 2 + offset.x * ratio;
     const drawY = OUTPUT_SIZE / 2 - drawHeight / 2 + offset.y * ratio;
 
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = '#FCFBF8';
     ctx.fillRect(0, 0, OUTPUT_SIZE, OUTPUT_SIZE);
     ctx.drawImage(img, drawX, drawY, drawWidth, drawHeight);
 
@@ -84,71 +84,72 @@ export function ImageCropModal({ file, onCancel, onConfirm }) {
   };
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Crop profile photo">
-      <div className="modal-card">
-        <h3 style={{ margin: '0 0 6px', fontSize: '1.15rem' }}>Crop Profile Photo</h3>
-        <p className="subtitle" style={{ marginBottom: '10px', fontSize: '0.85rem' }}>
-          Drag to reposition and use the slider to zoom.
-        </p>
-
-        <div
-          className="crop-stage"
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerLeave={handlePointerUp}
-        >
-          {imageUrl && (
-            <img
-              ref={imgRef}
-              src={imageUrl}
-              alt="Crop preview"
-              draggable={false}
-              onLoad={(e) => {
-                setImageMeta({
-                  width: e.currentTarget.naturalWidth,
-                  height: e.currentTarget.naturalHeight,
-                });
-              }}
-              style={{
-                position: 'absolute',
-                left: '50%',
-                top: '50%',
-                width: imageMeta.width ? `${imageMeta.width * effectiveScale}px` : '100%',
-                height: imageMeta.height ? `${imageMeta.height * effectiveScale}px` : '100%',
-                maxWidth: 'none',
-                transform: `translate(calc(-50% + ${offset.x}px), calc(-50% + ${offset.y}px))`,
-                pointerEvents: 'none',
-              }}
-            />
-          )}
-          <div className="crop-circle-mask" />
-        </div>
-
-        <div className="field" style={{ marginBottom: '18px' }}>
-          <label className="field-label" htmlFor="crop-zoom">
-            Zoom ({zoom.toFixed(1)}x)
-          </label>
-          <input
-            id="crop-zoom"
-            type="range"
-            min="1"
-            max="3"
-            step="0.05"
-            value={zoom}
-            onChange={(e) => setZoom(Number(e.target.value))}
+    <Modal
+      open={Boolean(file)}
+      onClose={onCancel}
+      title="Adjust profile photo"
+      subtitle="Drag to center and use the slider to zoom."
+      maxWidth="max-w-md"
+    >
+      <div
+        className="crop-stage my-4"
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerLeave={handlePointerUp}
+      >
+        {imageUrl && (
+          <img
+            ref={imgRef}
+            src={imageUrl}
+            alt="Crop preview"
+            draggable={false}
+            onLoad={(e) => {
+              setImageMeta({
+                width: e.currentTarget.naturalWidth,
+                height: e.currentTarget.naturalHeight,
+              });
+            }}
+            style={{
+              position: 'absolute',
+              left: '50%',
+              top: '50%',
+              width: imageMeta.width ? `${imageMeta.width * effectiveScale}px` : '100%',
+              height: imageMeta.height ? `${imageMeta.height * effectiveScale}px` : '100%',
+              maxWidth: 'none',
+              transform: `translate(calc(-50% + ${offset.x}px), calc(-50% + ${offset.y}px))`,
+              pointerEvents: 'none',
+            }}
           />
-        </div>
-
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-          <button type="button" className="btn btn-secondary" onClick={onCancel}>
-            Cancel
-          </button>
-          <button type="button" className="btn btn-primary" onClick={handleApplyCrop}>
-            Use Photo
-          </button>
-        </div>
+        )}
+        <div className="crop-circle-mask" />
       </div>
-    </div>
+
+      <div className="mb-6 flex flex-col gap-1.5">
+        <div className="flex items-center justify-between text-xs font-medium text-[#8A877F]">
+          <label htmlFor="crop-zoom">Zoom</label>
+          <span className="text-[#171717]">{zoom.toFixed(1)}x</span>
+        </div>
+        <input
+          id="crop-zoom"
+          type="range"
+          min="1"
+          max="3"
+          step="0.05"
+          value={zoom}
+          onChange={(e) => setZoom(Number(e.target.value))}
+          className="w-full accent-[#171717]"
+        />
+      </div>
+
+      <div className="flex items-center justify-end gap-2.5">
+        <Button variant="secondary" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button variant="primary" onClick={handleApplyCrop}>
+          Use Photo
+        </Button>
+      </div>
+    </Modal>
   );
 }

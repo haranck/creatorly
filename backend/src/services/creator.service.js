@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { AUTH_NEXT_STEPS } from '../constants/auth.constants.js';
 import { ERROR_MESSAGES } from '../constants/messages.js';
@@ -8,7 +9,10 @@ import { detectImageExtension } from '../middlewares/upload.middleware.js';
 import { Creator } from '../models/Creator.js';
 import { ApiError } from '../utils/ApiError.js';
 
-const UPLOAD_ROOT_DIR = path.resolve(process.cwd(), 'uploads');
+const UPLOAD_ROOT_DIR =
+  process.env.NODE_ENV === 'test'
+    ? path.join(os.tmpdir(), 'creatorly-test-uploads')
+    : path.resolve(process.cwd(), 'uploads');
 const PROFILE_UPLOAD_DIR = path.join(UPLOAD_ROOT_DIR, 'profiles');
 
 export function getUploadRootDir() {

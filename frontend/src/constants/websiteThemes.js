@@ -5,19 +5,21 @@ export const THEME_OPTIONS = [
     primary: '#6D28D9',
     primaryHover: '#5B21B6',
     accent: '#8B5CF6',
-    softBg: '#F3E8FF',
+    softBg: '#F5F0FF',
     surface: '#1E1B4B',
+    border: '#E4D9FF',
     textOnPrimary: '#FFFFFF',
   },
   {
     id: 'charcoal',
     label: 'Charcoal',
-    primary: '#18181B',
-    primaryHover: '#27272A',
-    accent: '#52525B',
-    softBg: '#F4F4F5',
-    surface: '#09090B',
-    textOnPrimary: '#FFFFFF',
+    primary: '#171717',
+    primaryHover: '#242424',
+    accent: '#404040',
+    softBg: '#F7F4ED',
+    surface: '#242424',
+    border: '#E5E0D6',
+    textOnPrimary: '#FCFBF8',
   },
   {
     id: 'orange',
@@ -25,8 +27,9 @@ export const THEME_OPTIONS = [
     primary: '#EA580C',
     primaryHover: '#C2410C',
     accent: '#F97316',
-    softBg: '#FFEDD5',
+    softBg: '#FFF5EB',
     surface: '#431407',
+    border: '#FED7AA',
     textOnPrimary: '#FFFFFF',
   },
   {
@@ -35,17 +38,18 @@ export const THEME_OPTIONS = [
     primary: '#DC2626',
     primaryHover: '#B91C1C',
     accent: '#EF4444',
-    softBg: '#FEE2E2',
+    softBg: '#FEF2F2',
     surface: '#450A0A',
+    border: '#FECACA',
     textOnPrimary: '#FFFFFF',
   },
 ];
 
 export const FONT_OPTIONS = [
-  { id: 'Geist', label: 'Geist', cssFamily: "'Geist', sans-serif" },
-  { id: 'Figtree', label: 'Figtree', cssFamily: "'Figtree', sans-serif" },
-  { id: 'DM Sans', label: 'DM Sans', cssFamily: "'DM Sans', sans-serif" },
-  { id: 'Urbanist', label: 'Urbanist', cssFamily: "'Urbanist', sans-serif" },
+  { id: 'Geist', label: 'Geist', sample: 'Clean & modern', cssFamily: "'Geist', sans-serif" },
+  { id: 'Figtree', label: 'Figtree', sample: 'Friendly & crisp', cssFamily: "'Figtree', sans-serif" },
+  { id: 'DM Sans', label: 'DM Sans', sample: 'Geometric clarity', cssFamily: "'DM Sans', sans-serif" },
+  { id: 'Urbanist', label: 'Urbanist', sample: 'Editorial polish', cssFamily: "'Urbanist', sans-serif" },
 ];
 
 export const WEBSITE_FEATURE_ITEMS = [
@@ -58,7 +62,7 @@ export const WEBSITE_FEATURE_ITEMS = [
     description: 'Sell memberships and one-off unlocks.',
   },
   {
-    title: 'One Unified Creator Link',
+    title: 'Unified Creator Link',
     description: 'Replace every other bio link with this one.',
   },
 ];

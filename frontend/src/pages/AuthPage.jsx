@@ -1,17 +1,24 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Check, Eye, EyeOff, Sparkles } from 'lucide-react';
+import { ArrowLeft, Check, Eye, EyeOff } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import * as authApi from '../api/auth.api.js';
+import { Button } from '../components/ui/Button.jsx';
+import { Card } from '../components/ui/Card.jsx';
+import { Dropdown } from '../components/ui/Dropdown.jsx';
+import { FormField } from '../components/ui/FormField.jsx';
+import { Input } from '../components/ui/Input.jsx';
+import { Navbar } from '../components/ui/Navbar.jsx';
 import { getRouteForNextStep, useAuth } from '../context/AuthContext.jsx';
+import { useToast } from '../context/ToastContext.jsx';
 
 const COUNTRY_CODES = [
-  { code: '+91', label: 'IN +91' },
-  { code: '+1', label: 'US +1' },
-  { code: '+44', label: 'UK +44' },
-  { code: '+61', label: 'AU +61' },
-  { code: '+971', label: 'AE +971' },
-  { code: '+65', label: 'SG +65' },
-  { code: '+49', label: 'DE +49' },
+  { value: '+91', label: 'IN +91' },
+  { value: '+1', label: 'US +1' },
+  { value: '+44', label: 'UK +44' },
+  { value: '+61', label: 'AU +61' },
+  { value: '+971', label: 'AE +971' },
+  { value: '+65', label: 'SG +65' },
+  { value: '+49', label: 'DE +49' },
 ];
 
 const VIEWS = {
@@ -46,12 +53,13 @@ function mapApiFieldErrors(err) {
   return mapped;
 }
 
-export function AuthPage() {
+export function AuthPage({ initialView = VIEWS.ENTRY }) {
   const { creator, nextStep, loading, setSessionData } = useAuth();
+  const { showToast } = useToast();
   const navigate = useNavigate();
 
-  const [view, setView] = useState(VIEWS.ENTRY);
-  const [channel, setChannel] = useState('EMAIL'); // EMAIL | PHONE
+  const [view, setView] = useState(initialView);
+  const [channel, setChannel] = useState('EMAIL');
   const [countryCode, setCountryCode] = useState('+91');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -73,6 +81,10 @@ export function AuthPage() {
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
   const [infoMessage, setInfoMessage] = useState('');
+
+  useEffect(() => {
+    setView(initialView);
+  }, [initialView]);
 
   useEffect(() => {
     if (!loading && creator) {
@@ -207,6 +219,7 @@ export function AuthPage() {
         creator: res.data.creator,
         nextStep: res.data.nextStep,
       });
+      showToast('Signed in to Creatorly', 'success');
       navigate(getRouteForNextStep(res.data.nextStep, res.data.creator), { replace: true });
     } catch (err) {
       const mapped = mapApiFieldErrors(err);
@@ -264,6 +277,7 @@ export function AuthPage() {
         creator: res.data.creator,
         nextStep: res.data.nextStep,
       });
+      showToast('Account verified', 'success');
       navigate(getRouteForNextStep(res.data.nextStep, res.data.creator), { replace: true });
     } catch (err) {
       setFieldErrors({ otp: err.message });
@@ -284,6 +298,7 @@ export function AuthPage() {
       });
       setCooldown(res.data.resendCooldownSeconds || 60);
       setInfoMessage(res.message);
+      showToast('New verification code sent', 'success');
     } catch (err) {
       setError(err.message);
     } finally {
@@ -336,6 +351,7 @@ export function AuthPage() {
       });
       setCooldown(res.data.resendCooldownSeconds || 60);
       setInfoMessage(res.message);
+      showToast('Reset code resent', 'success');
     } catch (err) {
       setError(err.message);
     } finally {
@@ -401,7 +417,8 @@ export function AuthPage() {
       setPassword('');
       setConfirmPassword('');
       setInfoMessage(res.message);
-      setView(VIEWS.LOGIN_PASSWORD);
+      showToast('Password updated. Sign in with your new password.', 'success');
+      setView(activeIdentifier ? VIEWS.LOGIN_PASSWORD : VIEWS.ENTRY);
     } catch (err) {
       setFieldErrors(mapApiFieldErrors(err));
       setError(err.message);
@@ -412,614 +429,674 @@ export function AuthPage() {
 
   const passwordChecks = getPasswordChecks(password);
 
+  const renderIdentifierPill = () => (
+    <div className="mb-5 flex items-center justify-between rounded-[10px] border border-[#E5E0D6] bg-[#F7F4ED] px-3.5 py-2.5 text-sm">
+      <span className="truncate font-medium text-[#171717]">{maskedIdentifier}</span>
+      <button
+        type="button"
+        onClick={() => {
+          clearFeedback();
+          setView(VIEWS.ENTRY);
+        }}
+        className="ml-3 shrink-0 text-xs font-semibold text-[#171717] underline underline-offset-4 hover:text-[#242424]"
+      >
+        Change
+      </button>
+    </div>
+  );
+
+  const renderBackLink = (label, targetView) => (
+    <button
+      type="button"
+      onClick={() => {
+        clearFeedback();
+        setView(targetView);
+      }}
+      className="mb-4 inline-flex items-center gap-1.5 text-xs font-medium text-[#8A877F] transition-colors hover:text-[#171717]"
+    >
+      <ArrowLeft size={14} />
+      <span>{label}</span>
+    </button>
+  );
+
+  const renderPasswordChecklist = () => (
+    <div
+      className="grid grid-cols-2 gap-x-3 gap-y-2 rounded-[10px] border border-[#E5E0D6] bg-[#F7F4ED]/70 px-3.5 py-3"
+      aria-label="Password requirements"
+    >
+      {[
+        { key: 'minLength', label: '8+ characters' },
+        { key: 'hasUppercase', label: 'Uppercase (A-Z)' },
+        { key: 'hasLowercase', label: 'Lowercase (a-z)' },
+        { key: 'hasNumber', label: 'Number (0-9)' },
+      ].map((rule) => {
+        const met = passwordChecks[rule.key];
+        return (
+          <span
+            key={rule.key}
+            className={`inline-flex items-center gap-1.5 text-xs ${
+              met ? 'font-medium text-[#171717]' : 'text-[#8A877F]'
+            }`}
+          >
+            <span
+              className={`inline-flex h-4 w-4 items-center justify-center rounded-full ${
+                met ? 'bg-[#E8DDCA] text-[#171717]' : 'bg-[#E5E0D6]/70 text-[#8A877F]'
+              }`}
+            >
+              <Check size={10} strokeWidth={2.5} />
+            </span>
+            <span>{rule.label}</span>
+          </span>
+        );
+      })}
+    </div>
+  );
+
   return (
-    <div className="page-shell">
-      <header className="topbar">
-        <div className="brand-mark">
-          <span className="brand-dot">C</span>
-          <span>Creatorly</span>
-        </div>
-      </header>
+    <div className="flex min-h-screen flex-col bg-[#F7F4ED]">
+      <Navbar />
 
-      <main className="centered-container">
-        <section className="card">
-          {view === VIEWS.ENTRY && (
-            <>
-              <div className="auth-hero-badge">
-                <Sparkles size={14} />
-                <span>Creator Platform</span>
-              </div>
-              <h1 className="title">Welcome to Creatorly</h1>
-              <p className="subtitle">
-                Sign up or sign in to build your creator website, share exclusive content, and
-                manage your audience.
-              </p>
+      <main className="flex flex-1 items-center justify-center px-4 py-10 sm:py-14">
+        <div className="w-full max-w-[440px]">
+          <Card>
+            {view === VIEWS.ENTRY && (
+              <>
+                <span className="mb-4 inline-flex items-center rounded-md border border-[#E5E0D6] bg-[#E8DDCA]/60 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-[#171717]">
+                  Creator Studio
+                </span>
+                <h1 className="text-2xl font-semibold tracking-tight text-[#171717]">
+                  Welcome to Creatorly
+                </h1>
+                <p className="mt-1.5 text-sm leading-relaxed text-[#8A877F]">
+                  Sign up or sign in to build your creator website, publish exclusive posts, and
+                  grow your audience.
+                </p>
 
-              <div className="tab-group" role="tablist" aria-label="Authentication method">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={channel === 'EMAIL'}
-                  className={`tab-btn ${channel === 'EMAIL' ? 'active' : ''}`}
-                  onClick={() => handleChannelSwitch('EMAIL')}
+                <div
+                  className="my-6 grid grid-cols-2 gap-1 rounded-[10px] border border-[#E5E0D6] bg-[#F7F4ED] p-1"
+                  role="tablist"
+                  aria-label="Authentication method"
                 >
-                  Continue with Email
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={channel === 'PHONE'}
-                  className={`tab-btn ${channel === 'PHONE' ? 'active' : ''}`}
-                  onClick={() => handleChannelSwitch('PHONE')}
-                >
-                  Continue with Phone
-                </button>
-              </div>
-
-              {error && <div className="alert alert-error">{error}</div>}
-
-              <form className="form-stack" onSubmit={handleIdentifySubmit} noValidate>
-                {channel === 'EMAIL' ? (
-                  <div className="field">
-                    <label className="field-label" htmlFor="email-input">
-                      Email Address
-                    </label>
-                    <input
-                      id="email-input"
-                      type="email"
-                      className={`input ${fieldErrors.identifier ? 'input-error' : ''}`}
-                      placeholder="you@example.com"
-                      value={email}
-                      onChange={(e) => {
-                        setEmail(e.target.value);
-                        if (fieldErrors.identifier) clearFeedback();
-                      }}
-                      autoComplete="email"
-                    />
-                    {fieldErrors.identifier && (
-                      <span className="field-error-text">{fieldErrors.identifier}</span>
-                    )}
-                  </div>
-                ) : (
-                  <div className="field">
-                    <label className="field-label" htmlFor="phone-input">
-                      Phone Number
-                    </label>
-                    <div className="phone-input-group">
-                      <select
-                        aria-label="Country code"
-                        className="select-code"
-                        value={countryCode}
-                        onChange={(e) => setCountryCode(e.target.value)}
+                  {[
+                    { id: 'EMAIL', label: 'Continue with Email' },
+                    { id: 'PHONE', label: 'Continue with Phone' },
+                  ].map((tab) => {
+                    const active = channel === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => handleChannelSwitch(tab.id)}
+                        className={`rounded-lg px-3 py-2 text-xs font-semibold transition-all sm:text-[13px] ${
+                          active
+                            ? 'bg-[#FCFBF8] text-[#171717] shadow-[0_1px_2px_rgba(23,23,23,0.06)]'
+                            : 'text-[#8A877F] hover:text-[#171717]'
+                        }`}
                       >
-                        {COUNTRY_CODES.map((c) => (
-                          <option key={c.code} value={c.code}>
-                            {c.label}
-                          </option>
-                        ))}
-                      </select>
-                      <input
-                        id="phone-input"
-                        type="tel"
-                        className={`input ${fieldErrors.identifier ? 'input-error' : ''}`}
-                        placeholder="98765 43210"
-                        value={phone}
-                        onChange={(e) => {
-                          setPhone(e.target.value);
-                          if (fieldErrors.identifier) clearFeedback();
-                        }}
-                        autoComplete="tel"
-                      />
-                    </div>
-                    {fieldErrors.identifier && (
-                      <span className="field-error-text">{fieldErrors.identifier}</span>
-                    )}
+                        {tab.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {error && (
+                  <div className="mb-4 rounded-[10px] border border-[#fecaca] bg-[#fef2f2] px-3.5 py-2.5 text-xs font-medium text-[#b91c1c]">
+                    {error}
                   </div>
                 )}
 
-                <button type="submit" className="btn btn-primary" disabled={submitting}>
-                  {submitting
-                    ? 'Checking account...'
-                    : channel === 'EMAIL'
-                      ? 'Continue with Email'
-                      : 'Continue with Phone'}
-                </button>
-              </form>
-            </>
-          )}
+                <form className="flex flex-col gap-4" onSubmit={handleIdentifySubmit} noValidate>
+                  {channel === 'EMAIL' ? (
+                    <FormField
+                      label="Email Address"
+                      htmlFor="email-input"
+                      error={fieldErrors.identifier}
+                    >
+                      <Input
+                        id="email-input"
+                        type="email"
+                        placeholder="you@example.com"
+                        value={email}
+                        error={Boolean(fieldErrors.identifier)}
+                        onChange={(e) => {
+                          setEmail(e.target.value);
+                          if (fieldErrors.identifier) clearFeedback();
+                        }}
+                        autoComplete="email"
+                      />
+                    </FormField>
+                  ) : (
+                    <FormField
+                      label="Phone Number"
+                      htmlFor="phone-input"
+                      error={fieldErrors.identifier}
+                    >
+                      <div className="flex gap-2">
+                        <Dropdown
+                          ariaLabel="Country code"
+                          options={COUNTRY_CODES}
+                          value={countryCode}
+                          onChange={setCountryCode}
+                        />
+                        <div className="flex-1">
+                          <Input
+                            id="phone-input"
+                            type="tel"
+                            placeholder="98765 43210"
+                            value={phone}
+                            error={Boolean(fieldErrors.identifier)}
+                            onChange={(e) => {
+                              setPhone(e.target.value);
+                              if (fieldErrors.identifier) clearFeedback();
+                            }}
+                            autoComplete="tel"
+                          />
+                        </div>
+                      </div>
+                    </FormField>
+                  )}
 
-          {view === VIEWS.CREATE_PASSWORD && (
-            <>
-              <button
-                type="button"
-                className="link-btn"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  marginBottom: '14px',
-                }}
-                onClick={() => {
-                  clearFeedback();
-                  setView(VIEWS.ENTRY);
-                }}
-              >
-                <ArrowLeft size={15} />
-                <span>Back</span>
-              </button>
+                  <Button type="submit" fullWidth loading={submitting}>
+                    {channel === 'EMAIL' ? 'Continue with Email' : 'Continue with Phone'}
+                  </Button>
+                </form>
+              </>
+            )}
 
-              <h1 className="title">
-                {accountFlow === 'NEW_ACCOUNT' ? 'Create your password' : 'Set your password'}
-              </h1>
-              <p className="subtitle">
-                {accountFlow === 'NEW_ACCOUNT'
-                  ? 'Finish setting up your creator account credentials.'
-                  : 'Add a password to secure your existing creator account.'}
-              </p>
+            {view === VIEWS.CREATE_PASSWORD && (
+              <>
+                {renderBackLink('Back', VIEWS.ENTRY)}
+                <h1 className="text-2xl font-semibold tracking-tight text-[#171717]">
+                  {accountFlow === 'NEW_ACCOUNT' ? 'Create your password' : 'Set your password'}
+                </h1>
+                <p className="mt-1.5 mb-5 text-sm text-[#8A877F]">
+                  {accountFlow === 'NEW_ACCOUNT'
+                    ? 'Set a password to protect your new Creatorly account.'
+                    : 'Secure your existing account with a password.'}
+                </p>
 
-              <div className="identifier-pill">
-                <span>{maskedIdentifier}</span>
-                <button
-                  type="button"
-                  className="link-btn"
-                  onClick={() => {
-                    clearFeedback();
-                    setView(VIEWS.ENTRY);
-                  }}
-                >
-                  Change
-                </button>
-              </div>
+                {renderIdentifierPill()}
 
-              {error && <div className="alert alert-error">{error}</div>}
+                {error && (
+                  <div className="mb-4 rounded-[10px] border border-[#fecaca] bg-[#fef2f2] px-3.5 py-2.5 text-xs font-medium text-[#b91c1c]">
+                    {error}
+                  </div>
+                )}
 
-              <form className="form-stack" onSubmit={handleCreatePasswordSubmit} noValidate>
-                <div className="field">
-                  <label className="field-label" htmlFor="create-password">
-                    Password
-                  </label>
-                  <div className="input-wrap">
-                    <input
+                <form className="flex flex-col gap-4" onSubmit={handleCreatePasswordSubmit} noValidate>
+                  <FormField
+                    label="Password"
+                    htmlFor="create-password"
+                    error={fieldErrors.password}
+                  >
+                    <Input
                       id="create-password"
                       type={showPassword ? 'text' : 'password'}
-                      className={`input input-with-toggle ${fieldErrors.password ? 'input-error' : ''}`}
                       placeholder="Create a strong password"
                       value={password}
+                      error={Boolean(fieldErrors.password)}
                       onChange={(e) => setPassword(e.target.value)}
                       autoComplete="new-password"
+                      suffix={
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword((v) => !v)}
+                          aria-label={showPassword ? 'Hide password' : 'Show password'}
+                          className="rounded p-1 text-[#8A877F] hover:text-[#171717]"
+                        >
+                          {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                        </button>
+                      }
                     />
-                    <button
-                      type="button"
-                      className="password-toggle"
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      onClick={() => setShowPassword((v) => !v)}
-                    >
-                      {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                    </button>
-                  </div>
-                  {fieldErrors.password && (
-                    <span className="field-error-text">{fieldErrors.password}</span>
-                  )}
-                </div>
+                  </FormField>
 
-                <div className="pw-rules" aria-label="Password requirements">
-                  <span className={`pw-rule ${passwordChecks.minLength ? 'met' : ''}`}>
-                    <Check size={13} /> 8+ characters
-                  </span>
-                  <span className={`pw-rule ${passwordChecks.hasUppercase ? 'met' : ''}`}>
-                    <Check size={13} /> Uppercase (A-Z)
-                  </span>
-                  <span className={`pw-rule ${passwordChecks.hasLowercase ? 'met' : ''}`}>
-                    <Check size={13} /> Lowercase (a-z)
-                  </span>
-                  <span className={`pw-rule ${passwordChecks.hasNumber ? 'met' : ''}`}>
-                    <Check size={13} /> Number (0-9)
-                  </span>
-                </div>
+                  {renderPasswordChecklist()}
 
-                <div className="field">
-                  <label className="field-label" htmlFor="confirm-password">
-                    Confirm Password
-                  </label>
-                  <div className="input-wrap">
-                    <input
+                  <FormField
+                    label="Confirm Password"
+                    htmlFor="confirm-password"
+                    error={fieldErrors.confirmPassword}
+                  >
+                    <Input
                       id="confirm-password"
                       type={showConfirmPassword ? 'text' : 'password'}
-                      className={`input input-with-toggle ${fieldErrors.confirmPassword ? 'input-error' : ''}`}
                       placeholder="Re-enter your password"
                       value={confirmPassword}
+                      error={Boolean(fieldErrors.confirmPassword)}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       autoComplete="new-password"
+                      suffix={
+                        <button
+                          type="button"
+                          onClick={() => setShowConfirmPassword((v) => !v)}
+                          aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+                          className="rounded p-1 text-[#8A877F] hover:text-[#171717]"
+                        >
+                          {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                        </button>
+                      }
                     />
-                    <button
-                      type="button"
-                      className="password-toggle"
-                      aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
-                      onClick={() => setShowConfirmPassword((v) => !v)}
-                    >
-                      {showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                    </button>
+                  </FormField>
+
+                  <Button type="submit" fullWidth loading={submitting}>
+                    Continue
+                  </Button>
+                </form>
+              </>
+            )}
+
+            {view === VIEWS.LOGIN_PASSWORD && (
+              <>
+                {renderBackLink('Back', VIEWS.ENTRY)}
+                <h1 className="text-2xl font-semibold tracking-tight text-[#171717]">
+                  Enter your password
+                </h1>
+                <p className="mt-1.5 mb-5 text-sm text-[#8A877F]">
+                  Welcome back. Sign in to continue to your workspace.
+                </p>
+
+                {renderIdentifierPill()}
+
+                {error && (
+                  <div className="mb-4 rounded-[10px] border border-[#fecaca] bg-[#fef2f2] px-3.5 py-2.5 text-xs font-medium text-[#b91c1c]">
+                    {error}
                   </div>
-                  {fieldErrors.confirmPassword && (
-                    <span className="field-error-text">{fieldErrors.confirmPassword}</span>
-                  )}
-                </div>
+                )}
+                {infoMessage && (
+                  <div className="mb-4 rounded-[10px] border border-[#E5E0D6] bg-[#E8DDCA]/55 px-3.5 py-2.5 text-xs font-medium text-[#171717]">
+                    {infoMessage}
+                  </div>
+                )}
 
-                <button type="submit" className="btn btn-primary" disabled={submitting}>
-                  {submitting ? 'Creating account...' : 'Continue'}
-                </button>
-              </form>
-            </>
-          )}
-
-          {view === VIEWS.LOGIN_PASSWORD && (
-            <>
-              <button
-                type="button"
-                className="link-btn"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  marginBottom: '14px',
-                }}
-                onClick={() => {
-                  clearFeedback();
-                  setView(VIEWS.ENTRY);
-                }}
-              >
-                <ArrowLeft size={15} />
-                <span>Back</span>
-              </button>
-
-              <h1 className="title">Enter your password</h1>
-              <p className="subtitle">Welcome back! Sign in to your Creatorly creator account.</p>
-
-              <div className="identifier-pill">
-                <span>{maskedIdentifier}</span>
-                <button
-                  type="button"
-                  className="link-btn"
-                  onClick={() => {
-                    clearFeedback();
-                    setView(VIEWS.ENTRY);
-                  }}
-                >
-                  Change
-                </button>
-              </div>
-
-              {error && <div className="alert alert-error">{error}</div>}
-              {infoMessage && <div className="alert alert-success">{infoMessage}</div>}
-
-              <form className="form-stack" onSubmit={handlePasswordLoginSubmit} noValidate>
-                <div className="field">
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                    }}
+                <form className="flex flex-col gap-4" onSubmit={handlePasswordLoginSubmit} noValidate>
+                  <FormField
+                    label="Password"
+                    htmlFor="login-password"
+                    error={fieldErrors.password}
+                    action={
+                      <button
+                        type="button"
+                        onClick={handleOpenForgotPassword}
+                        className="text-xs font-medium text-[#171717] underline underline-offset-4 hover:text-[#242424]"
+                      >
+                        Forgot password?
+                      </button>
+                    }
                   >
-                    <label className="field-label" htmlFor="login-password">
-                      Password
-                    </label>
-                    <button
-                      type="button"
-                      className="link-btn"
-                      onClick={handleOpenForgotPassword}
-                    >
-                      Forgot password?
-                    </button>
-                  </div>
-                  <div className="input-wrap">
-                    <input
+                    <Input
                       id="login-password"
                       type={showPassword ? 'text' : 'password'}
-                      className={`input input-with-toggle ${fieldErrors.password ? 'input-error' : ''}`}
                       placeholder="Enter your password"
                       value={password}
+                      error={Boolean(fieldErrors.password)}
                       onChange={(e) => {
                         setPassword(e.target.value);
                         if (fieldErrors.password) clearFeedback();
                       }}
                       autoComplete="current-password"
                       autoFocus
+                      suffix={
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword((v) => !v)}
+                          aria-label={showPassword ? 'Hide password' : 'Show password'}
+                          className="rounded p-1 text-[#8A877F] hover:text-[#171717]"
+                        >
+                          {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                        </button>
+                      }
                     />
-                    <button
-                      type="button"
-                      className="password-toggle"
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      onClick={() => setShowPassword((v) => !v)}
-                    >
-                      {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                    </button>
+                  </FormField>
+
+                  <Button type="submit" fullWidth loading={submitting}>
+                    Sign In
+                  </Button>
+
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    fullWidth
+                    disabled={submitting}
+                    onClick={handleSwitchToOtpSignIn}
+                  >
+                    Sign in with 6-digit OTP instead
+                  </Button>
+                </form>
+              </>
+            )}
+
+            {view === VIEWS.OTP_VERIFY && (
+              <>
+                <h1 className="text-2xl font-semibold tracking-tight text-[#171717]">
+                  Verify your {channel === 'PHONE' ? 'phone' : 'email'}
+                </h1>
+                <p className="mt-1.5 mb-5 text-sm text-[#8A877F]">
+                  Enter the 6-digit verification code sent to{' '}
+                  <strong className="font-semibold text-[#171717]">{maskedIdentifier}</strong>.
+                </p>
+
+                {error && (
+                  <div className="mb-4 rounded-[10px] border border-[#fecaca] bg-[#fef2f2] px-3.5 py-2.5 text-xs font-medium text-[#b91c1c]">
+                    {error}
                   </div>
-                  {fieldErrors.password && (
-                    <span className="field-error-text">{fieldErrors.password}</span>
+                )}
+                {infoMessage && (
+                  <div className="mb-4 rounded-[10px] border border-[#E5E0D6] bg-[#E8DDCA]/55 px-3.5 py-2.5 text-xs font-medium text-[#171717]">
+                    {infoMessage}
+                  </div>
+                )}
+
+                <form className="flex flex-col gap-4" onSubmit={handleVerifySignupOtp} noValidate>
+                  <FormField
+                    label="6-Digit Verification Code"
+                    htmlFor="otp-input"
+                    error={fieldErrors.otp}
+                  >
+                    <Input
+                      id="otp-input"
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      placeholder="123456"
+                      className="text-center text-base font-semibold tracking-[0.25em]"
+                      value={otp}
+                      error={Boolean(fieldErrors.otp)}
+                      onChange={(e) => {
+                        setOtp(e.target.value.replace(/\D/g, '').slice(0, 6));
+                        if (fieldErrors.otp) clearFeedback();
+                      }}
+                      autoFocus
+                    />
+                  </FormField>
+
+                  <Button type="submit" fullWidth loading={submitting}>
+                    Verify & Continue
+                  </Button>
+
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        clearFeedback();
+                        setView(VIEWS.ENTRY);
+                      }}
+                    >
+                      Change {channel === 'PHONE' ? 'number' : 'email'}
+                    </Button>
+
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={submitting || cooldown > 0}
+                      onClick={handleResendSignupOtp}
+                    >
+                      {cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend OTP'}
+                    </Button>
+                  </div>
+                </form>
+              </>
+            )}
+
+            {view === VIEWS.FORGOT_REQUEST && (
+              <>
+                {renderBackLink(
+                  'Back to login',
+                  activeIdentifier ? VIEWS.LOGIN_PASSWORD : VIEWS.ENTRY
+                )}
+                <h1 className="text-2xl font-semibold tracking-tight text-[#171717]">
+                  Forgot password
+                </h1>
+                <p className="mt-1.5 mb-5 text-sm leading-relaxed text-[#8A877F]">
+                  Enter your registered email address or phone number and we&apos;ll send a 6-digit
+                  verification code to reset your password.
+                </p>
+
+                {!activeIdentifier && (
+                  <div
+                    className="mb-5 grid grid-cols-2 gap-1 rounded-[10px] border border-[#E5E0D6] bg-[#F7F4ED] p-1"
+                    role="tablist"
+                    aria-label="Reset channel"
+                  >
+                    {[
+                      { id: 'EMAIL', label: 'Email' },
+                      { id: 'PHONE', label: 'Phone' },
+                    ].map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => handleChannelSwitch(tab.id)}
+                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
+                          channel === tab.id
+                            ? 'bg-[#FCFBF8] text-[#171717] shadow-xs'
+                            : 'text-[#8A877F] hover:text-[#171717]'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {error && (
+                  <div className="mb-4 rounded-[10px] border border-[#fecaca] bg-[#fef2f2] px-3.5 py-2.5 text-xs font-medium text-[#b91c1c]">
+                    {error}
+                  </div>
+                )}
+
+                <form className="flex flex-col gap-4" onSubmit={handleForgotRequestSubmit} noValidate>
+                  {activeIdentifier ? (
+                    <FormField
+                      label={channel === 'EMAIL' ? 'Email Address' : 'Phone Number'}
+                      htmlFor="forgot-identifier"
+                      error={fieldErrors.identifier}
+                    >
+                      <Input
+                        id="forgot-identifier"
+                        type={channel === 'EMAIL' ? 'email' : 'tel'}
+                        value={activeIdentifier}
+                        error={Boolean(fieldErrors.identifier)}
+                        onChange={(e) => setActiveIdentifier(e.target.value)}
+                      />
+                    </FormField>
+                  ) : channel === 'EMAIL' ? (
+                    <FormField
+                      label="Email Address"
+                      htmlFor="forgot-email"
+                      error={fieldErrors.identifier}
+                    >
+                      <Input
+                        id="forgot-email"
+                        type="email"
+                        placeholder="you@example.com"
+                        value={email}
+                        error={Boolean(fieldErrors.identifier)}
+                        onChange={(e) => setEmail(e.target.value)}
+                      />
+                    </FormField>
+                  ) : (
+                    <FormField
+                      label="Phone Number"
+                      htmlFor="forgot-phone"
+                      error={fieldErrors.identifier}
+                    >
+                      <div className="flex gap-2">
+                        <Dropdown
+                          ariaLabel="Country code"
+                          options={COUNTRY_CODES}
+                          value={countryCode}
+                          onChange={setCountryCode}
+                        />
+                        <div className="flex-1">
+                          <Input
+                            id="forgot-phone"
+                            type="tel"
+                            placeholder="98765 43210"
+                            value={phone}
+                            error={Boolean(fieldErrors.identifier)}
+                            onChange={(e) => setPhone(e.target.value)}
+                          />
+                        </div>
+                      </div>
+                    </FormField>
                   )}
-                </div>
 
-                <button type="submit" className="btn btn-primary" disabled={submitting}>
-                  {submitting ? 'Signing in...' : 'Sign In'}
-                </button>
+                  <Button type="submit" fullWidth loading={submitting}>
+                    Continue
+                  </Button>
+                </form>
+              </>
+            )}
 
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  disabled={submitting}
-                  onClick={handleSwitchToOtpSignIn}
-                >
-                  Sign in with 6-digit OTP instead
-                </button>
-              </form>
-            </>
-          )}
+            {view === VIEWS.FORGOT_VERIFY && (
+              <>
+                {renderBackLink('Back', VIEWS.FORGOT_REQUEST)}
+                <h1 className="text-2xl font-semibold tracking-tight text-[#171717]">
+                  Verify reset code
+                </h1>
+                <p className="mt-1.5 mb-5 text-sm text-[#8A877F]">
+                  Enter the 6-digit code sent to{' '}
+                  <strong className="font-semibold text-[#171717]">{maskedIdentifier}</strong>.
+                </p>
 
-          {view === VIEWS.OTP_VERIFY && (
-            <>
-              <h1 className="title">Verify your {channel === 'PHONE' ? 'phone' : 'email'}</h1>
-              <p className="subtitle">
-                Enter the 6-digit verification code sent to <strong>{maskedIdentifier}</strong>.
-              </p>
+                {error && (
+                  <div className="mb-4 rounded-[10px] border border-[#fecaca] bg-[#fef2f2] px-3.5 py-2.5 text-xs font-medium text-[#b91c1c]">
+                    {error}
+                  </div>
+                )}
+                {infoMessage && (
+                  <div className="mb-4 rounded-[10px] border border-[#E5E0D6] bg-[#E8DDCA]/55 px-3.5 py-2.5 text-xs font-medium text-[#171717]">
+                    {infoMessage}
+                  </div>
+                )}
 
-              {error && <div className="alert alert-error">{error}</div>}
-              {infoMessage && <div className="alert alert-success">{infoMessage}</div>}
-
-              <form className="form-stack" onSubmit={handleVerifySignupOtp} noValidate>
-                <div className="field">
-                  <label className="field-label" htmlFor="otp-input">
-                    6-Digit Verification Code
-                  </label>
-                  <input
-                    id="otp-input"
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={6}
-                    className={`input ${fieldErrors.otp ? 'input-error' : ''}`}
-                    placeholder="123456"
-                    value={otp}
-                    onChange={(e) => {
-                      setOtp(e.target.value.replace(/\D/g, '').slice(0, 6));
-                      if (fieldErrors.otp) clearFeedback();
-                    }}
-                    autoFocus
-                  />
-                  {fieldErrors.otp && <span className="field-error-text">{fieldErrors.otp}</span>}
-                </div>
-
-                <button type="submit" className="btn btn-primary" disabled={submitting}>
-                  {submitting ? 'Verifying...' : 'Verify & Continue'}
-                </button>
-
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
-                  <button
-                    type="button"
-                    className="btn btn-ghost"
-                    onClick={() => {
-                      clearFeedback();
-                      setView(VIEWS.ENTRY);
-                    }}
+                <form className="flex flex-col gap-4" onSubmit={handleVerifyForgotCode} noValidate>
+                  <FormField
+                    label="6-Digit Reset Code"
+                    htmlFor="reset-otp-input"
+                    error={fieldErrors.otp}
                   >
-                    Change {channel === 'PHONE' ? 'number' : 'email'}
-                  </button>
+                    <Input
+                      id="reset-otp-input"
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      placeholder="123456"
+                      className="text-center text-base font-semibold tracking-[0.25em]"
+                      value={otp}
+                      error={Boolean(fieldErrors.otp)}
+                      onChange={(e) => {
+                        setOtp(e.target.value.replace(/\D/g, '').slice(0, 6));
+                        if (fieldErrors.otp) clearFeedback();
+                      }}
+                      autoFocus
+                    />
+                  </FormField>
 
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    disabled={submitting || cooldown > 0}
-                    onClick={handleResendSignupOtp}
+                  <Button type="submit" fullWidth loading={submitting}>
+                    Verify Code
+                  </Button>
+
+                  <div className="flex items-center justify-end pt-1">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={submitting || cooldown > 0}
+                      onClick={handleResendForgotCode}
+                    >
+                      {cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend Code'}
+                    </Button>
+                  </div>
+                </form>
+              </>
+            )}
+
+            {view === VIEWS.FORGOT_RESET && (
+              <>
+                {renderBackLink('Back to login', VIEWS.LOGIN_PASSWORD)}
+                <h1 className="text-2xl font-semibold tracking-tight text-[#171717]">
+                  Set new password
+                </h1>
+                <p className="mt-1.5 mb-5 text-sm text-[#8A877F]">
+                  Choose a strong password for{' '}
+                  <strong className="font-semibold text-[#171717]">{maskedIdentifier}</strong>.
+                </p>
+
+                {error && (
+                  <div className="mb-4 rounded-[10px] border border-[#fecaca] bg-[#fef2f2] px-3.5 py-2.5 text-xs font-medium text-[#b91c1c]">
+                    {error}
+                  </div>
+                )}
+
+                <form className="flex flex-col gap-4" onSubmit={handleResetPasswordSubmit} noValidate>
+                  <FormField
+                    label="New Password"
+                    htmlFor="new-password"
+                    error={fieldErrors.password}
                   >
-                    {cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend OTP'}
-                  </button>
-                </div>
-              </form>
-            </>
-          )}
-
-          {view === VIEWS.FORGOT_REQUEST && (
-            <>
-              <button
-                type="button"
-                className="link-btn"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  marginBottom: '14px',
-                }}
-                onClick={() => {
-                  clearFeedback();
-                  setView(VIEWS.LOGIN_PASSWORD);
-                }}
-              >
-                <ArrowLeft size={15} />
-                <span>Back to Sign In</span>
-              </button>
-
-              <h1 className="title">Forgot password?</h1>
-              <p className="subtitle">
-                Enter your registered {channel === 'EMAIL' ? 'email address' : 'phone number'} and
-                we&apos;ll send a 6-digit reset code.
-              </p>
-
-              {error && <div className="alert alert-error">{error}</div>}
-
-              <form className="form-stack" onSubmit={handleForgotRequestSubmit} noValidate>
-                <div className="field">
-                  <label className="field-label" htmlFor="forgot-identifier">
-                    {channel === 'EMAIL' ? 'Email Address' : 'Phone Number'}
-                  </label>
-                  <input
-                    id="forgot-identifier"
-                    type={channel === 'EMAIL' ? 'email' : 'tel'}
-                    className={`input ${fieldErrors.identifier ? 'input-error' : ''}`}
-                    value={activeIdentifier}
-                    onChange={(e) => setActiveIdentifier(e.target.value)}
-                  />
-                  {fieldErrors.identifier && (
-                    <span className="field-error-text">{fieldErrors.identifier}</span>
-                  )}
-                </div>
-
-                <button type="submit" className="btn btn-primary" disabled={submitting}>
-                  {submitting ? 'Sending reset code...' : 'Send Reset Code'}
-                </button>
-              </form>
-            </>
-          )}
-
-          {view === VIEWS.FORGOT_VERIFY && (
-            <>
-              <h1 className="title">Check your {channel === 'EMAIL' ? 'email' : 'phone'}</h1>
-              <p className="subtitle">
-                Enter the 6-digit reset code sent to <strong>{maskedIdentifier}</strong>.
-              </p>
-
-              {error && <div className="alert alert-error">{error}</div>}
-              {infoMessage && <div className="alert alert-success">{infoMessage}</div>}
-
-              <form className="form-stack" onSubmit={handleVerifyForgotCode} noValidate>
-                <div className="field">
-                  <label className="field-label" htmlFor="reset-otp-input">
-                    6-Digit Reset Code
-                  </label>
-                  <input
-                    id="reset-otp-input"
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={6}
-                    className={`input ${fieldErrors.otp ? 'input-error' : ''}`}
-                    placeholder="123456"
-                    value={otp}
-                    onChange={(e) => {
-                      setOtp(e.target.value.replace(/\D/g, '').slice(0, 6));
-                      if (fieldErrors.otp) clearFeedback();
-                    }}
-                    autoFocus
-                  />
-                  {fieldErrors.otp && <span className="field-error-text">{fieldErrors.otp}</span>}
-                </div>
-
-                <button type="submit" className="btn btn-primary" disabled={submitting}>
-                  {submitting ? 'Verifying code...' : 'Verify Reset Code'}
-                </button>
-
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
-                  <button
-                    type="button"
-                    className="btn btn-ghost"
-                    onClick={() => {
-                      clearFeedback();
-                      setView(VIEWS.FORGOT_REQUEST);
-                    }}
-                  >
-                    Back
-                  </button>
-
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    disabled={submitting || cooldown > 0}
-                    onClick={handleResendForgotCode}
-                  >
-                    {cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend Code'}
-                  </button>
-                </div>
-              </form>
-            </>
-          )}
-
-          {view === VIEWS.FORGOT_RESET && (
-            <>
-              <h1 className="title">Set a new password</h1>
-              <p className="subtitle">
-                Choose a strong new password for <strong>{maskedIdentifier}</strong>.
-              </p>
-
-              {error && <div className="alert alert-error">{error}</div>}
-              {infoMessage && <div className="alert alert-success">{infoMessage}</div>}
-
-              <form className="form-stack" onSubmit={handleResetPasswordSubmit} noValidate>
-                <div className="field">
-                  <label className="field-label" htmlFor="new-password">
-                    New Password
-                  </label>
-                  <div className="input-wrap">
-                    <input
+                    <Input
                       id="new-password"
                       type={showPassword ? 'text' : 'password'}
-                      className={`input input-with-toggle ${fieldErrors.password ? 'input-error' : ''}`}
                       placeholder="Enter new password"
                       value={password}
+                      error={Boolean(fieldErrors.password)}
                       onChange={(e) => setPassword(e.target.value)}
                       autoComplete="new-password"
                       autoFocus
+                      suffix={
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword((v) => !v)}
+                          aria-label={showPassword ? 'Hide password' : 'Show password'}
+                          className="rounded p-1 text-[#8A877F] hover:text-[#171717]"
+                        >
+                          {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                        </button>
+                      }
                     />
-                    <button
-                      type="button"
-                      className="password-toggle"
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      onClick={() => setShowPassword((v) => !v)}
-                    >
-                      {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                    </button>
-                  </div>
-                  {fieldErrors.password && (
-                    <span className="field-error-text">{fieldErrors.password}</span>
-                  )}
-                </div>
+                  </FormField>
 
-                <div className="pw-rules">
-                  <span className={`pw-rule ${passwordChecks.minLength ? 'met' : ''}`}>
-                    <Check size={13} /> 8+ characters
-                  </span>
-                  <span className={`pw-rule ${passwordChecks.hasUppercase ? 'met' : ''}`}>
-                    <Check size={13} /> Uppercase (A-Z)
-                  </span>
-                  <span className={`pw-rule ${passwordChecks.hasLowercase ? 'met' : ''}`}>
-                    <Check size={13} /> Lowercase (a-z)
-                  </span>
-                  <span className={`pw-rule ${passwordChecks.hasNumber ? 'met' : ''}`}>
-                    <Check size={13} /> Number (0-9)
-                  </span>
-                </div>
+                  {renderPasswordChecklist()}
 
-                <div className="field">
-                  <label className="field-label" htmlFor="confirm-new-password">
-                    Confirm New Password
-                  </label>
-                  <div className="input-wrap">
-                    <input
+                  <FormField
+                    label="Confirm Password"
+                    htmlFor="confirm-new-password"
+                    error={fieldErrors.confirmPassword}
+                  >
+                    <Input
                       id="confirm-new-password"
                       type={showConfirmPassword ? 'text' : 'password'}
-                      className={`input input-with-toggle ${fieldErrors.confirmPassword ? 'input-error' : ''}`}
                       placeholder="Re-enter new password"
                       value={confirmPassword}
+                      error={Boolean(fieldErrors.confirmPassword)}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       autoComplete="new-password"
+                      suffix={
+                        <button
+                          type="button"
+                          onClick={() => setShowConfirmPassword((v) => !v)}
+                          aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+                          className="rounded p-1 text-[#8A877F] hover:text-[#171717]"
+                        >
+                          {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                        </button>
+                      }
                     />
-                    <button
-                      type="button"
-                      className="password-toggle"
-                      aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
-                      onClick={() => setShowConfirmPassword((v) => !v)}
-                    >
-                      {showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                    </button>
-                  </div>
-                  {fieldErrors.confirmPassword && (
-                    <span className="field-error-text">{fieldErrors.confirmPassword}</span>
-                  )}
-                </div>
+                  </FormField>
 
-                <button type="submit" className="btn btn-primary" disabled={submitting}>
-                  {submitting ? 'Updating password...' : 'Update Password'}
-                </button>
-              </form>
-            </>
-          )}
-        </section>
+                  <Button type="submit" fullWidth loading={submitting}>
+                    Reset Password
+                  </Button>
+                </form>
+              </>
+            )}
+          </Card>
+        </div>
       </main>
     </div>
   );
