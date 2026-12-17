@@ -30,15 +30,88 @@ export function isValidDateString(dateStr) {
   );
 }
 
-export function getTodayDateString(now = new Date()) {
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+export function isValidTimezone(tz) {
+  try {
+    Intl.DateTimeFormat('en-US', { timeZone: tz }).format(new Date());
+    return true;
+  } catch {
+    return false;
+  }
 }
 
-export function getCurrentMinutesOfDay(now = new Date()) {
-  return now.getHours() * 60 + now.getMinutes();
+export function getZonedParts(date = new Date(), timeZone = 'Asia/Kolkata') {
+  const safeTz = isValidTimezone(timeZone) ? timeZone : 'UTC';
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: safeTz,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  });
+  const parts = formatter.formatToParts(date);
+  const map = {};
+  for (const p of parts) {
+    if (p.type !== 'literal') {
+      map[p.type] = Number(p.value);
+    }
+  }
+  const year = map.year;
+  const month = map.month;
+  const day = map.day;
+  const hour = map.hour === 24 ? 0 : map.hour;
+  const minute = map.minute;
+  const second = map.second;
+  return {
+    year,
+    month,
+    day,
+    hour,
+    minute,
+    second,
+    dateStr: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
+    minutesOfDay: hour * 60 + minute,
+  };
+}
+
+export function zonedDateTimeToUtc(dateStr, timeStr, timeZone = 'Asia/Kolkata') {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const minutes = parseTimeToMinutes(timeStr);
+  if (minutes === null) return null;
+  const hh = Math.floor(minutes / 60);
+  const mm = minutes % 60;
+
+  const guessUtcMs = Date.UTC(y, m - 1, d, hh, mm, 0);
+  const guessParts = getZonedParts(new Date(guessUtcMs), timeZone);
+  const zonedAsUtcMs = Date.UTC(
+    guessParts.year,
+    guessParts.month - 1,
+    guessParts.day,
+    guessParts.hour,
+    guessParts.minute,
+    0
+  );
+  const offsetMs = zonedAsUtcMs - guessUtcMs;
+  return new Date(guessUtcMs - offsetMs);
+}
+
+export function getTodayDateString(now = new Date(), timeZone = 'UTC') {
+  if (!timeZone || timeZone === 'LOCAL') {
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  return getZonedParts(now, timeZone).dateStr;
+}
+
+export function getCurrentMinutesOfDay(now = new Date(), timeZone = 'UTC') {
+  if (!timeZone || timeZone === 'LOCAL') {
+    return now.getHours() * 60 + now.getMinutes();
+  }
+  return getZonedParts(now, timeZone).minutesOfDay;
 }
 
 export function addDaysToDateString(dateStr, days) {
@@ -60,11 +133,35 @@ export function doIntervalsOverlap(startA, endA, startB, endB) {
   return startA < endB && startB < endA;
 }
 
+export function getNormalizedDayRanges(daySchedule) {
+  if (!daySchedule || !daySchedule.enabled) {
+    return [];
+  }
+
+  const rawRanges =
+    Array.isArray(daySchedule.ranges) && daySchedule.ranges.length > 0
+      ? daySchedule.ranges
+      : daySchedule.startTime && daySchedule.endTime
+        ? [{ startTime: daySchedule.startTime, endTime: daySchedule.endTime }]
+        : [];
+
+  return rawRanges
+    .map((r) => ({
+      startMinutes: parseTimeToMinutes(r.startTime),
+      endMinutes: parseTimeToMinutes(r.endTime),
+    }))
+    .filter((r) => r.startMinutes !== null && r.endMinutes !== null && r.endMinutes > r.startMinutes)
+    .sort((a, b) => a.startMinutes - b.startMinutes);
+}
+
 export function getTimeOffBlocksForDate(dateStr, availability) {
   const blocks = [];
   if (!availability) return blocks;
 
-  if (Array.isArray(availability.unavailableDates) && availability.unavailableDates.includes(dateStr)) {
+  if (
+    Array.isArray(availability.unavailableDates) &&
+    availability.unavailableDates.includes(dateStr)
+  ) {
     blocks.push({ startMinutes: 0, endMinutes: 1440 });
     return blocks;
   }
@@ -97,20 +194,22 @@ export function computeAvailableSlotsForDate({
     return [];
   }
 
-  const todayStr = getTodayDateString(now);
+  const timezone = availability.timezone || 'Asia/Kolkata';
+  const todayStr = getTodayDateString(now, timezone);
   if (dateStr < todayStr) {
+    return [];
+  }
+
+  const maxAdvanceDays = Number(availability.maxAdvanceDays ?? 30);
+  const maxDateStr = addDaysToDateString(todayStr, maxAdvanceDays);
+  if (dateStr > maxDateStr) {
     return [];
   }
 
   const weekday = getWeekdayKey(dateStr);
   const daySchedule = availability.workingHours?.[weekday];
-  if (!daySchedule || !daySchedule.enabled) {
-    return [];
-  }
-
-  const windowStart = parseTimeToMinutes(daySchedule.startTime);
-  const windowEnd = parseTimeToMinutes(daySchedule.endTime);
-  if (windowStart === null || windowEnd === null || windowEnd <= windowStart) {
+  const dayRanges = getNormalizedDayRanges(daySchedule);
+  if (dayRanges.length === 0) {
     return [];
   }
 
@@ -121,44 +220,68 @@ export function computeAvailableSlotsForDate({
 
   const effectiveDuration = Number(durationMinutes || availability.sessionDurationMinutes || 30);
   const stepMinutes = Number(availability.sessionDurationMinutes || effectiveDuration);
-  const minStartForToday = dateStr === todayStr ? getCurrentMinutesOfDay(now) : -1;
+  const breakMinutes = Number(availability.breakBetweenCallsMinutes ?? 0);
+  const minNoticeHours = Number(availability.minNoticeHours ?? 0);
+  const earliestAllowedMs = now.getTime() + minNoticeHours * 3600 * 1000;
 
   const bookingIntervals = existingBookings.map((b) => ({
     startMinutes: b.startMinutes,
     endMinutes: b.endMinutes,
   }));
 
+  const seenStarts = new Set();
   const slots = [];
-  for (let start = windowStart; start + effectiveDuration <= windowEnd; start += stepMinutes) {
-    const end = start + effectiveDuration;
 
-    if (start <= minStartForToday) {
-      continue;
+  for (const range of dayRanges) {
+    for (
+      let start = range.startMinutes;
+      start + effectiveDuration <= range.endMinutes;
+      start += stepMinutes
+    ) {
+      if (seenStarts.has(start)) continue;
+      const end = start + effectiveDuration;
+      const startTime = formatMinutesToTime(start);
+      const endTime = formatMinutesToTime(end);
+      const startAtUtc = zonedDateTimeToUtc(dateStr, startTime, timezone);
+      const endAtUtc = zonedDateTimeToUtc(dateStr, endTime, timezone);
+
+      if (!startAtUtc || startAtUtc.getTime() <= earliestAllowedMs) {
+        continue;
+      }
+
+      const hitsTimeOff = blockedIntervals.some((b) =>
+        doIntervalsOverlap(start, end, b.startMinutes, b.endMinutes)
+      );
+      if (hitsTimeOff) {
+        continue;
+      }
+
+      // Enforce breakBetweenCallsMinutes before & after every active booking
+      const hitsBooking = bookingIntervals.some((b) =>
+        doIntervalsOverlap(
+          start,
+          end,
+          Math.max(0, b.startMinutes - breakMinutes),
+          Math.min(1440, b.endMinutes + breakMinutes)
+        )
+      );
+      if (hitsBooking) {
+        continue;
+      }
+
+      seenStarts.add(start);
+      slots.push({
+        startTime,
+        endTime,
+        startMinutes: start,
+        endMinutes: end,
+        startAtUtc,
+        endAtUtc,
+      });
     }
-
-    const hitsTimeOff = blockedIntervals.some((b) =>
-      doIntervalsOverlap(start, end, b.startMinutes, b.endMinutes)
-    );
-    if (hitsTimeOff) {
-      continue;
-    }
-
-    const hitsBooking = bookingIntervals.some((b) =>
-      doIntervalsOverlap(start, end, b.startMinutes, b.endMinutes)
-    );
-    if (hitsBooking) {
-      continue;
-    }
-
-    slots.push({
-      startTime: formatMinutesToTime(start),
-      endTime: formatMinutesToTime(end),
-      startMinutes: start,
-      endMinutes: end,
-    });
   }
 
-  return slots;
+  return slots.sort((a, b) => a.startMinutes - b.startMinutes);
 }
 
 export function computeAvailableDates({
@@ -169,11 +292,14 @@ export function computeAvailableDates({
   bookingsByDate = new Map(),
   now = new Date(),
 }) {
-  const todayStr = getTodayDateString(now);
+  const timezone = availability?.timezone || 'Asia/Kolkata';
+  const todayStr = getTodayDateString(now, timezone);
   const startStr = fromDateStr && fromDateStr >= todayStr ? fromDateStr : todayStr;
+  const maxAdvanceDays = Number(availability?.maxAdvanceDays ?? 30);
+  const effectiveDays = Math.min(days, maxAdvanceDays + 1);
   const availableDates = [];
 
-  for (let offset = 0; offset < days; offset += 1) {
+  for (let offset = 0; offset < effectiveDays; offset += 1) {
     const dateStr = addDaysToDateString(startStr, offset);
     const existingBookings = bookingsByDate.get(dateStr) || [];
     const slots = computeAvailableSlotsForDate({

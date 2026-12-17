@@ -239,6 +239,40 @@ export async function completeWebsiteSetup(creatorId, { themeColor, fontFamily }
   };
 }
 
+export async function listPublicCreators({ search = '', limit = 24 } = {}) {
+  const safeLimit = Math.min(Math.max(Number(limit) || 24, 1), 50);
+  const query = {
+    profileCompleted: true,
+    accountStatus: 'ACTIVE',
+    username: { $exists: true, $nin: [null, ''] },
+  };
+
+  const trimmed = typeof search === 'string' ? search.trim() : '';
+  if (trimmed) {
+    const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(escaped, 'i');
+    query.$or = [{ firstName: regex }, { lastName: regex }, { username: regex }];
+  }
+
+  const creators = await Creator.find(query)
+    .select('firstName lastName username profilePicture themeColor fontFamily isWebsiteSetupCompleted')
+    .sort({ isWebsiteSetupCompleted: -1, updatedAt: -1 })
+    .limit(safeLimit)
+    .lean();
+
+  return {
+    creators: creators.map((c) => ({
+      firstName: c.firstName,
+      lastName: c.lastName,
+      username: c.username,
+      profilePicture: c.profilePicture,
+      themeColor: c.themeColor,
+      fontFamily: c.fontFamily,
+      isWebsiteSetupCompleted: Boolean(c.isWebsiteSetupCompleted),
+    })),
+  };
+}
+
 export async function getPublicCreatorWebsite(username) {
   const normalized = username.trim().toLowerCase();
   const creator = await Creator.findOne({

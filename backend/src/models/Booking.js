@@ -81,6 +81,19 @@ const bookingSchema = new mongoose.Schema(
       min: 1,
       max: 1440,
     },
+    startAtUtc: {
+      type: Date,
+      default: null,
+    },
+    endAtUtc: {
+      type: Date,
+      default: null,
+    },
+    timezone: {
+      type: String,
+      trim: true,
+      default: 'Asia/Kolkata',
+    },
     status: {
       type: String,
       enum: BOOKING_STATUS_LIST,

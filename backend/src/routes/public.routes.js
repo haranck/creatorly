@@ -12,6 +12,8 @@ import { publicUsernameParamSchema } from '../validators/creator.validator.js';
 
 const publicRouter = Router();
 
+publicRouter.get('/creators', creatorController.listPublicCreators);
+
 publicRouter.get(
   '/creators/:username',
   validate(publicUsernameParamSchema),

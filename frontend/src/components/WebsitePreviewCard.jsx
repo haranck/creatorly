@@ -13,6 +13,7 @@ export function WebsitePreviewCard({
   themeColor,
   fontFamily,
   showBrowserChrome = true,
+  fullPage = false,
   onBookSession = null,
 }) {
   const [activeNav, setActiveNav] = useState('home');
@@ -39,9 +40,15 @@ export function WebsitePreviewCard({
         activeNav={activeNav}
         onNavChange={setActiveNav}
         onActionNotice={handleActionNotice}
+        onBookSession={onBookSession}
+        fullPage={fullPage}
       />
 
-      <div className="mx-auto max-w-4xl space-y-5 p-4 sm:p-5">
+      <div
+        className={`mx-auto space-y-6 ${
+          fullPage ? 'max-w-6xl px-4 py-6 sm:px-6 lg:px-8' : 'max-w-4xl p-4 sm:p-5'
+        }`}
+      >
         <PreviewProfileSection
           creator={creator}
           theme={theme}
@@ -49,7 +56,7 @@ export function WebsitePreviewCard({
           onBookSession={onBookSession}
         />
 
-        <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-12">
+        <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-12">
           <div className="space-y-5 md:col-span-8">
             <PreviewHighlights theme={theme} />
             <PreviewContentFeed
@@ -66,6 +73,10 @@ export function WebsitePreviewCard({
       </div>
     </div>
   );
+
+  if (fullPage) {
+    return <div className="min-h-screen w-full bg-[#FAFAFB]">{siteContent}</div>;
+  }
 
   if (!showBrowserChrome) {
     return (

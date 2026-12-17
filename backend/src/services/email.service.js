@@ -104,3 +104,22 @@ export async function sendVerificationOtpEmail({ to, otp, expiresMinutes }) {
     throw new ApiError(STATUS_CODES.BAD_GATEWAY, ERROR_MESSAGES.EMAIL_DELIVERY_FAILED);
   }
 }
+
+export async function sendBookingNotificationEmail({ to, subject, text }) {
+  if (!to || env.NODE_ENV === 'test' || !isSmtpConfigured()) {
+    return { delivered: false, skipped: true };
+  }
+
+  try {
+    const transporter = createSmtpTransport();
+    await transporter.sendMail({
+      from: env.EMAIL_FROM,
+      to,
+      subject,
+      text,
+    });
+    return { delivered: true, provider: 'smtp' };
+  } catch {
+    return { delivered: false, skipped: false };
+  }
+}

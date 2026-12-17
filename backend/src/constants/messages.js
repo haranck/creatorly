@@ -19,6 +19,7 @@ export const SUCCESS_MESSAGES = Object.freeze({
   WEBSITE_SETTINGS_FETCHED: 'Website settings retrieved successfully',
   WEBSITE_SETTINGS_UPDATED: 'Website customization saved successfully',
   WEBSITE_SETUP_COMPLETED: 'Your website is ready',
+  PUBLIC_CREATORS_FETCHED: 'Creators retrieved successfully',
   PUBLIC_WEBSITE_FETCHED: 'Creator website retrieved successfully',
   ACCOUNT_IDENTIFIED: 'Creator account checked successfully',
   PASSWORD_REGISTERED: 'Password created. Please verify your code to continue',

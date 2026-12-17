@@ -5,11 +5,23 @@ import {
   DEFAULT_WORKING_HOURS,
 } from '../constants/booking.constants.js';
 
+const timeRangeSchema = new mongoose.Schema(
+  {
+    startTime: { type: String, required: true, trim: true },
+    endTime: { type: String, required: true, trim: true },
+  },
+  { _id: false }
+);
+
 const dayScheduleSchema = new mongoose.Schema(
   {
     enabled: { type: Boolean, default: false },
     startTime: { type: String, default: '09:00' },
     endTime: { type: String, default: '17:00' },
+    ranges: {
+      type: [timeRangeSchema],
+      default: () => [{ startTime: '09:00', endTime: '17:00' }],
+    },
   },
   { _id: false }
 );
@@ -51,6 +63,24 @@ const availabilitySchema = new mongoose.Schema(
       type: Number,
       enum: ALLOWED_SESSION_DURATIONS,
       default: DEFAULT_AVAILABILITY_CONFIG.sessionDurationMinutes,
+    },
+    breakBetweenCallsMinutes: {
+      type: Number,
+      min: 0,
+      max: 120,
+      default: DEFAULT_AVAILABILITY_CONFIG.breakBetweenCallsMinutes,
+    },
+    minNoticeHours: {
+      type: Number,
+      min: 0,
+      max: 168,
+      default: DEFAULT_AVAILABILITY_CONFIG.minNoticeHours,
+    },
+    maxAdvanceDays: {
+      type: Number,
+      min: 1,
+      max: 180,
+      default: DEFAULT_AVAILABILITY_CONFIG.maxAdvanceDays,
     },
     workingHours: {
       sunday: { type: dayScheduleSchema, default: () => ({ ...DEFAULT_WORKING_HOURS.sunday }) },

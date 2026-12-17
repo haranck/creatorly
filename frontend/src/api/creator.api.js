@@ -57,6 +57,18 @@ export function completeWebsiteSetup({ themeColor, fontFamily }) {
   });
 }
 
+export function listPublicCreators(search = '') {
+  const params = new URLSearchParams();
+  if (search.trim()) {
+    params.set('search', search.trim());
+  }
+  const qs = params.toString();
+  return apiRequest(`/api/v1/public/creators${qs ? `?${qs}` : ''}`, {
+    method: 'GET',
+    retryOnUnauthorized: false,
+  });
+}
+
 export function getPublicCreatorWebsite(username) {
   const encoded = encodeURIComponent(username);
   return apiRequest(`/api/v1/public/creators/${encoded}`, {

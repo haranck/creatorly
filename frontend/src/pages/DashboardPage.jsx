@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Clock,
@@ -6,6 +6,7 @@ import {
   ExternalLink,
   Palette,
   ShieldCheck,
+  Sparkles,
   UserPen,
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -22,6 +23,37 @@ import { getFontById, getThemeById } from '../constants/websiteThemes.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 
+const SIDEBAR_SECTION_META = {
+  messages: {
+    title: 'Messages',
+    description: 'Direct fan and brand message threads connected to your Creatorly bookings.',
+  },
+  analytics: {
+    title: 'Analytics',
+    description: 'Track call requests, booking conversion, and weekly audience engagement.',
+  },
+  brands: {
+    title: 'Brands & Work',
+    description: 'Collaborations and brand call requests synced with your creator availability.',
+  },
+  'dm-automation': {
+    title: 'DM Automation',
+    description: 'Automated replies sharing your public booking link when fans reach out.',
+  },
+  scheduling: {
+    title: 'Scheduling Posts',
+    description: 'Plan upcoming content drops around your open booking hours.',
+  },
+  wallet: {
+    title: 'Wallet & Earnings',
+    description: 'Overview of completed sessions and creator call rates.',
+  },
+  learn: {
+    title: 'Learn & Earn',
+    description: 'Guides and best practices to grow bookings on Creatorly.',
+  },
+};
+
 export function DashboardPage({ section = 'overview' }) {
   const { creator, signOut, signOutAll } = useAuth();
   const { showToast } = useToast();
@@ -30,6 +62,16 @@ export function DashboardPage({ section = 'overview' }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [confirmLogoutAllOpen, setConfirmLogoutAllOpen] = useState(false);
   const [loggingOutAll, setLoggingOutAll] = useState(false);
+  const navGuardRef = useRef(null);
+
+  const registerNavigationGuard = useCallback((guardFn) => {
+    navGuardRef.current = guardFn;
+  }, []);
+
+  const handleSidebarNavigateGuard = useCallback((nextPath, proceedFn) => {
+    if (!navGuardRef.current) return true;
+    return navGuardRef.current(nextPath, proceedFn);
+  }, []);
 
   const fullName = `${creator?.firstName || ''} ${creator?.lastName || ''}`.trim() || 'Creator';
   const avatarSrc = resolveAssetUrl(creator?.profilePicture);
@@ -38,12 +80,15 @@ export function DashboardPage({ section = 'overview' }) {
   const publicPath = creator?.username ? `/c/${creator.username}` : null;
   const fullPublicUrl = publicPath ? `${window.location.origin}${publicPath}` : '';
 
+  const isBookingShell = section === 'bookings' || section === 'availability';
+  const sectionMeta = SIDEBAR_SECTION_META[section];
+
   const pageTitle =
     section === 'bookings'
       ? 'Bookings'
       : section === 'availability'
         ? 'Availability'
-        : 'Creator Dashboard';
+        : sectionMeta?.title || 'Creator Dashboard';
 
   const handleCopyPublicUrl = async () => {
     if (!fullPublicUrl) return;
@@ -67,43 +112,69 @@ export function DashboardPage({ section = 'overview' }) {
   };
 
   return (
-    <div className="flex min-h-screen bg-[#F7F4ED]">
+    <div className={`flex min-h-screen ${isBookingShell ? 'bg-white' : 'bg-[#F7F4ED]'}`}>
       <Sidebar
         creator={creator}
         mobileOpen={mobileNavOpen}
         onClose={() => setMobileNavOpen(false)}
         onLogout={signOut}
+        onNavigateGuard={handleSidebarNavigateGuard}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <Navbar
-          title={pageTitle}
-          onMenuToggle={() => setMobileNavOpen(true)}
-          rightSlot={
-            <div className="flex items-center gap-2">
-              {publicPath && (
-                <Button variant="secondary" size="sm" onClick={handleCopyPublicUrl}>
-                  <Copy size={14} />
-                  <span className="hidden sm:inline">Copy Link</span>
-                </Button>
-              )}
-              <Link to="/website-setup" state={{ editMode: true }}>
-                <Button size="sm">
-                  <Palette size={14} />
-                  <span className="hidden sm:inline">
-                    {creator?.isWebsiteSetupCompleted ? 'Customize' : 'Finish Setup'}
-                  </span>
-                </Button>
-              </Link>
-            </div>
-          }
-        />
+        <div className={isBookingShell ? 'lg:hidden' : ''}>
+          <Navbar
+            title={pageTitle}
+            onMenuToggle={() => setMobileNavOpen(true)}
+            rightSlot={
+              <div className="flex items-center gap-2">
+                {publicPath && (
+                  <Button variant="secondary" size="sm" onClick={handleCopyPublicUrl}>
+                    <Copy size={14} />
+                    <span className="hidden sm:inline">Copy Link</span>
+                  </Button>
+                )}
+                <Link to="/website-setup" state={{ editMode: true }}>
+                  <Button size="sm">
+                    <Palette size={14} />
+                    <span className="hidden sm:inline">
+                      {creator?.isWebsiteSetupCompleted ? 'Customize' : 'Finish Setup'}
+                    </span>
+                  </Button>
+                </Link>
+              </div>
+            }
+          />
+        </div>
 
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-7 sm:px-6 lg:px-8">
           {section === 'bookings' ? (
             <BookingsPanel />
           ) : section === 'availability' ? (
-            <AvailabilityPanel />
+            <AvailabilityPanel onRegisterNavigationGuard={registerNavigationGuard} />
+          ) : sectionMeta ? (
+            <Card padding="p-8">
+              <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <div className="inline-flex items-center gap-1.5 rounded-md bg-[#E8DDCA]/70 px-2.5 py-1 text-[11px] font-semibold text-[#171717]">
+                    <Sparkles size={12} />
+                    <span>Creatorly Workspace</span>
+                  </div>
+                  <h1 className="mt-3 text-xl font-semibold text-[#171717]">{sectionMeta.title}</h1>
+                  <p className="mt-1 max-w-lg text-sm text-[#8A877F]">{sectionMeta.description}</p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Link to="/dashboard/bookings">
+                    <Button size="sm">Go to Bookings</Button>
+                  </Link>
+                  <Link to="/dashboard/availability">
+                    <Button variant="secondary" size="sm">
+                      Manage Availability
+                    </Button>
+                  </Link>
+                </div>
+              </div>
+            </Card>
           ) : (
             <div className="space-y-6">
               {/* Creator Summary Banner */}

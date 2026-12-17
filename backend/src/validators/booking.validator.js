@@ -6,7 +6,12 @@ import {
 } from '../constants/booking.constants.js';
 import { USERNAME_REGEX } from '../constants/creator.constants.js';
 import { ERROR_MESSAGES } from '../constants/messages.js';
-import { isValidDateString, parseTimeToMinutes } from '../utils/bookingSlots.js';
+import {
+  doIntervalsOverlap,
+  isValidDateString,
+  isValidTimezone,
+  parseTimeToMinutes,
+} from '../utils/bookingSlots.js';
 import { normalizeEmail } from '../utils/identifier.js';
 
 const objectIdField = z
@@ -37,7 +42,7 @@ export const publicAvailabilityQuerySchema = z.object({
   query: z.object({
     serviceId: objectIdField.optional(),
     from: dateStringField.optional(),
-    days: z.coerce.number().int().min(1).max(60).optional().default(30),
+    days: z.coerce.number().int().min(1).max(180).optional().default(30),
   }),
 });
 
@@ -94,23 +99,76 @@ export const declineBookingSchema = z.object({
     .default({ declineReason: '' }),
 });
 
-const dayScheduleSchema = z
+const timeRangeSchema = z
   .object({
-    enabled: z.boolean(),
     startTime: timeStringField,
     endTime: timeStringField,
   })
   .refine(
-    (data) => {
-      if (!data.enabled) return true;
-      return parseTimeToMinutes(data.endTime) > parseTimeToMinutes(data.startTime);
-    },
+    (data) => parseTimeToMinutes(data.endTime) > parseTimeToMinutes(data.startTime),
     { message: ERROR_MESSAGES.INVALID_TIME_RANGE }
   );
 
+const dayScheduleSchema = z
+  .object({
+    enabled: z.boolean(),
+    startTime: timeStringField.optional(),
+    endTime: timeStringField.optional(),
+    ranges: z.array(timeRangeSchema).max(6).optional(),
+  })
+  .superRefine((data, ctx) => {
+    const resolvedRanges =
+      data.ranges && data.ranges.length > 0
+        ? data.ranges
+        : data.startTime && data.endTime
+          ? [{ startTime: data.startTime, endTime: data.endTime }]
+          : [];
+
+    if (data.enabled && resolvedRanges.length === 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['ranges'],
+        message: 'Enabled days must have at least one time range',
+      });
+      return;
+    }
+
+    const parsed = resolvedRanges
+      .map((r) => ({
+        start: parseTimeToMinutes(r.startTime),
+        end: parseTimeToMinutes(r.endTime),
+      }))
+      .sort((a, b) => a.start - b.start);
+
+    for (let i = 0; i < parsed.length; i += 1) {
+      if (parsed[i].end <= parsed[i].start) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['ranges'],
+          message: ERROR_MESSAGES.INVALID_TIME_RANGE,
+        });
+        return;
+      }
+      if (i > 0 && doIntervalsOverlap(parsed[i - 1].start, parsed[i - 1].end, parsed[i].start, parsed[i].end)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['ranges'],
+          message: 'Time ranges on the same day cannot overlap',
+        });
+        return;
+      }
+    }
+  });
+
 export const updateAvailabilitySchema = z.object({
   body: z.object({
-    timezone: z.string().trim().min(1).max(80).optional(),
+    timezone: z
+      .string()
+      .trim()
+      .min(1)
+      .max(80)
+      .refine((tz) => isValidTimezone(tz), 'Unsupported timezone')
+      .optional(),
     sessionDurationMinutes: z
       .coerce.number()
       .int()
@@ -118,6 +176,9 @@ export const updateAvailabilitySchema = z.object({
         message: 'Unsupported session duration',
       })
       .optional(),
+    breakBetweenCallsMinutes: z.coerce.number().int().min(0).max(120).optional(),
+    minNoticeHours: z.coerce.number().int().min(0).max(168).optional(),
+    maxAdvanceDays: z.coerce.number().int().min(1).max(180).optional(),
     workingHours: z
       .object({
         sunday: dayScheduleSchema,

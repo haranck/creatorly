@@ -58,15 +58,15 @@ async function setupCreator(phone, username, firstName = 'Maya', lastName = 'Pat
   return agent;
 }
 
-function getNextWeekdayDate(targetDay = 'monday') {
+function getNextWeekdayDate(targetDay = 'monday', minOffsetDays = 3) {
   const today = getTodayDateString();
-  for (let offset = 1; offset <= 14; offset += 1) {
+  for (let offset = minOffsetDays; offset <= minOffsetDays + 14; offset += 1) {
     const candidate = addDaysToDateString(today, offset);
     if (getWeekdayKey(candidate) === targetDay) {
       return candidate;
     }
   }
-  return addDaysToDateString(today, 2);
+  return addDaysToDateString(today, minOffsetDays + 2);
 }
 
 describe('Integration tests: Visitor Booking, Creator Booking Management, and Availability', () => {
@@ -142,7 +142,7 @@ describe('Integration tests: Visitor Booking, Creator Booking Management, and Av
     assert.equal(slotsRes.status, 200);
     assert.ok(slotsRes.body.data.slots.length > 0);
     const chosenSlot = slotsRes.body.data.slots[0];
-    const secondSlot = slotsRes.body.data.slots[1];
+    const secondSlot = slotsRes.body.data.slots.at(-1);
 
     // Visitor submits booking without logging in -> PENDING
     const createRes = await request(app)
@@ -256,18 +256,49 @@ describe('Integration tests: Visitor Booking, Creator Booking Management, and Av
     const mondayDate = getNextWeekdayDate('monday');
     const tuesdayDate = addDaysToDateString(mondayDate, 1);
 
-    // Mark Monday as unavailable date and restrict Tuesday to 10:00-11:00
+    // Restrict Tuesday to 10:00-11:00 and test multiple ranges + break rule on Wednesday
     const nextHours = {
       ...initialAvail.body.data.availability.workingHours,
-      tuesday: { enabled: true, startTime: '10:00', endTime: '11:00' },
+      tuesday: {
+        enabled: true,
+        ranges: [{ startTime: '10:00', endTime: '11:00' }],
+      },
+      wednesday: {
+        enabled: true,
+        ranges: [
+          { startTime: '09:00', endTime: '10:00' },
+          { startTime: '14:00', endTime: '15:00' },
+        ],
+      },
     };
 
     const updateRes = await creatorAgent.put('/api/v1/creator/availability').send({
       sessionDurationMinutes: 30,
+      breakBetweenCallsMinutes: 15,
+      minNoticeHours: 24,
+      maxAdvanceDays: 30,
       workingHours: nextHours,
       unavailableDates: [mondayDate],
     });
     assert.equal(updateRes.status, 200);
+    assert.equal(updateRes.body.data.availability.breakBetweenCallsMinutes, 15);
+    assert.equal(updateRes.body.data.availability.minNoticeHours, 24);
+    assert.equal(updateRes.body.data.availability.maxAdvanceDays, 30);
+
+    // Overlapping ranges on the same day are rejected
+    const badRangesRes = await creatorAgent.put('/api/v1/creator/availability').send({
+      workingHours: {
+        ...nextHours,
+        thursday: {
+          enabled: true,
+          ranges: [
+            { startTime: '10:00', endTime: '12:00' },
+            { startTime: '11:30', endTime: '13:00' },
+          ],
+        },
+      },
+    });
+    assert.equal(badRangesRes.status, 400);
 
     // Monday has zero slots due to unavailableDates
     const mondaySlots = await request(app).get(
@@ -281,32 +312,56 @@ describe('Integration tests: Visitor Booking, Creator Booking Management, and Av
     );
     assert.equal(tuesdaySlots.body.data.slots.length, 2);
 
-    // Add partial time off on Tuesday 10:00-10:30
+    // Booking 10:00 on Tuesday blocks 10:30 because breakBetweenCallsMinutes=15
+    await request(app)
+      .post('/api/v1/public/creators/avail_creator/bookings')
+      .send({
+        serviceId,
+        bookingDate: tuesdayDate,
+        startTime: '10:00',
+        customerName: 'Break Tester',
+        customerEmail: 'break@example.com',
+      });
+    const tuesdayAfterBreak = await request(app).get(
+      `/api/v1/public/creators/avail_creator/slots?date=${tuesdayDate}&serviceId=${serviceId}`
+    );
+    assert.equal(tuesdayAfterBreak.body.data.slots.length, 0);
+
+    // Wednesday supports multiple disjoint ranges (09:00, 09:30, 14:00, 14:30)
+    const wednesdayDate = addDaysToDateString(mondayDate, 2);
+    const wednesdaySlots = await request(app).get(
+      `/api/v1/public/creators/avail_creator/slots?date=${wednesdayDate}&serviceId=${serviceId}`
+    );
+    assert.deepEqual(
+      wednesdaySlots.body.data.slots.map((s) => s.startTime),
+      ['09:00', '09:30', '14:00', '14:30']
+    );
+
+    // Add partial time off on Wednesday 09:00-09:30
     const timeOffRes = await creatorAgent.post('/api/v1/creator/availability/time-off').send({
-      startDate: tuesdayDate,
-      endDate: tuesdayDate,
-      startTime: '10:00',
-      endTime: '10:30',
+      startDate: wednesdayDate,
+      endDate: wednesdayDate,
+      startTime: '09:00',
+      endTime: '09:30',
       reason: 'Doctor appointment',
     });
     assert.equal(timeOffRes.status, 201);
     const timeOffId = timeOffRes.body.data.availability.timeOff[0].id;
 
-    const tuesdaySlotsWithTimeOff = await request(app).get(
-      `/api/v1/public/creators/avail_creator/slots?date=${tuesdayDate}&serviceId=${serviceId}`
+    const wednesdayWithTimeOff = await request(app).get(
+      `/api/v1/public/creators/avail_creator/slots?date=${wednesdayDate}&serviceId=${serviceId}`
     );
-    assert.equal(tuesdaySlotsWithTimeOff.body.data.slots.length, 1);
-    assert.equal(tuesdaySlotsWithTimeOff.body.data.slots[0].startTime, '10:30');
+    assert.equal(wednesdayWithTimeOff.body.data.slots.length, 3);
 
-    // Remove time off -> both slots return
+    // Remove time off -> all 4 slots return
     const removeRes = await creatorAgent.delete(
       `/api/v1/creator/availability/time-off/${timeOffId}`
     );
     assert.equal(removeRes.status, 200);
 
-    const tuesdaySlotsRestored = await request(app).get(
-      `/api/v1/public/creators/avail_creator/slots?date=${tuesdayDate}&serviceId=${serviceId}`
+    const wednesdayRestored = await request(app).get(
+      `/api/v1/public/creators/avail_creator/slots?date=${wednesdayDate}&serviceId=${serviceId}`
     );
-    assert.equal(tuesdaySlotsRestored.body.data.slots.length, 2);
+    assert.equal(wednesdayRestored.body.data.slots.length, 4);
   });
 });

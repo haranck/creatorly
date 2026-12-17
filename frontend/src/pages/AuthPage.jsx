@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Check, Eye, EyeOff } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { ArrowLeft, Check, Eye, EyeOff, Users } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
 import * as authApi from '../api/auth.api.js';
 import { Button } from '../components/ui/Button.jsx';
 import { Card } from '../components/ui/Card.jsx';
@@ -494,7 +494,16 @@ export function AuthPage({ initialView = VIEWS.ENTRY }) {
 
   return (
     <div className="flex min-h-screen flex-col bg-[#F7F4ED]">
-      <Navbar />
+      <Navbar
+        rightSlot={
+          <Link to="/creators">
+            <Button variant="secondary" size="sm">
+              <Users size={14} />
+              <span>Browse Creators</span>
+            </Button>
+          </Link>
+        }
+      />
 
       <main className="flex flex-1 items-center justify-center px-4 py-10 sm:py-14">
         <div className="w-full max-w-[440px]">

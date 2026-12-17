@@ -19,6 +19,7 @@ import {
   getTodayDateString,
   parseTimeToMinutes,
 } from '../utils/bookingSlots.js';
+import { sendBookingNotificationEmail } from './email.service.js';
 
 async function findPublicCreatorByUsername(username) {
   const normalized = username.trim().toLowerCase();
@@ -84,15 +85,15 @@ async function resolvePublicService(creatorId, serviceId) {
   return match;
 }
 
-function isBookingUpcoming(booking, now = new Date()) {
-  const todayStr = getTodayDateString(now);
+function isBookingUpcoming(booking, now = new Date(), timeZone = 'Asia/Kolkata') {
+  const todayStr = getTodayDateString(now, timeZone);
   if (booking.bookingDate > todayStr) {
     return true;
   }
   if (booking.bookingDate < todayStr) {
     return false;
   }
-  return booking.endMinutes >= getCurrentMinutesOfDay(now);
+  return booking.endMinutes >= getCurrentMinutesOfDay(now, timeZone);
 }
 
 export async function getPublicBookingInfo(username) {
@@ -116,6 +117,9 @@ export async function getPublicBookingInfo(username) {
     availability: {
       timezone: availability.timezone,
       sessionDurationMinutes: availability.sessionDurationMinutes,
+      breakBetweenCallsMinutes: availability.breakBetweenCallsMinutes,
+      minNoticeHours: availability.minNoticeHours,
+      maxAdvanceDays: availability.maxAdvanceDays,
       enabledWeekdays,
     },
   };
@@ -129,7 +133,7 @@ export async function getPublicAvailableDates(username, { serviceId, from, days 
   ]);
 
   const now = new Date();
-  const todayStr = getTodayDateString(now);
+  const todayStr = getTodayDateString(now, availability.timezone);
   const startStr = from && from >= todayStr ? from : todayStr;
 
   const activeBookings = await Booking.find({
@@ -160,6 +164,7 @@ export async function getPublicAvailableDates(username, { serviceId, from, days 
     serviceId: service._id.toString(),
     durationMinutes: service.durationMinutes,
     timezone: availability.timezone,
+    maxAdvanceDays: availability.maxAdvanceDays,
     availableDates,
   };
 }
@@ -243,8 +248,18 @@ export async function createPublicBooking(
       endTime: matchingSlot.endTime,
       startMinutes: matchingSlot.startMinutes,
       endMinutes: matchingSlot.endMinutes,
+      startAtUtc: matchingSlot.startAtUtc,
+      endAtUtc: matchingSlot.endAtUtc,
+      timezone: availability.timezone,
       status: BOOKING_STATUS.PENDING,
     });
+
+    const creatorFullName = `${creator.firstName} ${creator.lastName}`.trim();
+    sendBookingNotificationEmail({
+      to: booking.customerEmail,
+      subject: `Booking request sent to ${creatorFullName}`,
+      text: `Hi ${booking.customerName}, your booking request for ${booking.serviceName} on ${booking.bookingDate} (${booking.startTime}–${booking.endTime} ${availability.timezone}) is pending creator approval.`,
+    }).catch(() => {});
 
     return {
       booking,
@@ -264,6 +279,7 @@ export async function createPublicBooking(
 
 export async function getCreatorBookings(creatorId, { status = 'ALL', timeframe = 'all' } = {}) {
   const now = new Date();
+  const availability = await ensureCreatorAvailability(creatorId);
   const allBookings = await Booking.find({ creatorId }).sort({
     bookingDate: 1,
     startMinutes: 1,
@@ -286,7 +302,7 @@ export async function getCreatorBookings(creatorId, { status = 'ALL', timeframe 
     else if (b.status === BOOKING_STATUS.DECLINED) summary.declined += 1;
     else if (b.status === BOOKING_STATUS.COMPLETED) summary.completed += 1;
 
-    if (isBookingUpcoming(b, now)) summary.upcoming += 1;
+    if (isBookingUpcoming(b, now, availability.timezone)) summary.upcoming += 1;
     else summary.previous += 1;
   }
 
@@ -295,9 +311,9 @@ export async function getCreatorBookings(creatorId, { status = 'ALL', timeframe 
     filtered = filtered.filter((b) => b.status === status);
   }
   if (timeframe === 'upcoming') {
-    filtered = filtered.filter((b) => isBookingUpcoming(b, now));
+    filtered = filtered.filter((b) => isBookingUpcoming(b, now, availability.timezone));
   } else if (timeframe === 'previous') {
-    filtered = filtered.filter((b) => !isBookingUpcoming(b, now));
+    filtered = filtered.filter((b) => !isBookingUpcoming(b, now, availability.timezone));
   }
 
   return {
@@ -360,6 +376,12 @@ export async function acceptCreatorBooking(creatorId, bookingId) {
     throw new ApiError(STATUS_CODES.BAD_REQUEST, ERROR_MESSAGES.INVALID_BOOKING_STATUS_TRANSITION);
   }
 
+  sendBookingNotificationEmail({
+    to: updated.customerEmail,
+    subject: `Your booking for ${updated.serviceName} is confirmed`,
+    text: `Hi ${updated.customerName}, your booking on ${updated.bookingDate} (${updated.startTime}–${updated.endTime}) has been accepted.`,
+  }).catch(() => {});
+
   return { booking: updated };
 }
 
@@ -388,6 +410,12 @@ export async function declineCreatorBooking(creatorId, bookingId, { declineReaso
   if (!updated) {
     throw new ApiError(STATUS_CODES.BAD_REQUEST, ERROR_MESSAGES.INVALID_BOOKING_STATUS_TRANSITION);
   }
+
+  sendBookingNotificationEmail({
+    to: updated.customerEmail,
+    subject: `Update on your booking request for ${updated.serviceName}`,
+    text: `Hi ${updated.customerName}, unfortunately your request for ${updated.bookingDate} (${updated.startTime}–${updated.endTime}) was declined.${updated.declineReason ? ` Reason: ${updated.declineReason}` : ''}`,
+  }).catch(() => {});
 
   return { booking: updated };
 }
@@ -422,7 +450,15 @@ export async function getCreatorAvailability(creatorId) {
 
 export async function updateCreatorAvailability(
   creatorId,
-  { timezone, sessionDurationMinutes, workingHours, unavailableDates }
+  {
+    timezone,
+    sessionDurationMinutes,
+    breakBetweenCallsMinutes,
+    minNoticeHours,
+    maxAdvanceDays,
+    workingHours,
+    unavailableDates,
+  }
 ) {
   const { availability, services } = await ensureCreatorBookingSetup(creatorId);
 
@@ -432,21 +468,60 @@ export async function updateCreatorAvailability(
   if (sessionDurationMinutes !== undefined) {
     availability.sessionDurationMinutes = sessionDurationMinutes;
   }
+  if (breakBetweenCallsMinutes !== undefined) {
+    availability.breakBetweenCallsMinutes = breakBetweenCallsMinutes;
+  }
+  if (minNoticeHours !== undefined) {
+    availability.minNoticeHours = minNoticeHours;
+  }
+  if (maxAdvanceDays !== undefined) {
+    availability.maxAdvanceDays = maxAdvanceDays;
+  }
   if (workingHours) {
     for (const day of WEEKDAY_KEYS) {
       if (workingHours[day]) {
         const entry = workingHours[day];
+        const rawRanges =
+          Array.isArray(entry.ranges) && entry.ranges.length > 0
+            ? entry.ranges
+            : entry.startTime && entry.endTime
+              ? [{ startTime: entry.startTime, endTime: entry.endTime }]
+              : [];
+
+        const sortedRanges = [...rawRanges].sort(
+          (a, b) => parseTimeToMinutes(a.startTime) - parseTimeToMinutes(b.startTime)
+        );
+
         if (entry.enabled) {
-          const s = parseTimeToMinutes(entry.startTime);
-          const e = parseTimeToMinutes(entry.endTime);
-          if (s === null || e === null || e <= s) {
-            throw new ApiError(STATUS_CODES.BAD_REQUEST, ERROR_MESSAGES.INVALID_TIME_RANGE);
+          for (let i = 0; i < sortedRanges.length; i += 1) {
+            const s = parseTimeToMinutes(sortedRanges[i].startTime);
+            const e = parseTimeToMinutes(sortedRanges[i].endTime);
+            if (s === null || e === null || e <= s) {
+              throw new ApiError(STATUS_CODES.BAD_REQUEST, ERROR_MESSAGES.INVALID_TIME_RANGE);
+            }
+            if (
+              i > 0 &&
+              doIntervalsOverlap(
+                parseTimeToMinutes(sortedRanges[i - 1].startTime),
+                parseTimeToMinutes(sortedRanges[i - 1].endTime),
+                s,
+                e
+              )
+            ) {
+              throw new ApiError(
+                STATUS_CODES.BAD_REQUEST,
+                'Time ranges on the same day cannot overlap'
+              );
+            }
           }
         }
+
+        const primary = sortedRanges[0] || { startTime: '09:00', endTime: '17:00' };
         availability.workingHours[day] = {
           enabled: Boolean(entry.enabled),
-          startTime: entry.startTime,
-          endTime: entry.endTime,
+          startTime: primary.startTime,
+          endTime: primary.endTime,
+          ranges: sortedRanges,
         };
       }
     }

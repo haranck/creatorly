@@ -5,7 +5,9 @@ import { AuthProvider, getRouteForNextStep, useAuth } from './context/AuthContex
 import { ToastProvider } from './context/ToastContext.jsx';
 import { AuthPage } from './pages/AuthPage.jsx';
 import { DashboardPage } from './pages/DashboardPage.jsx';
+import { LandingPage } from './pages/LandingPage.jsx';
 import { ProfileCompletionPage } from './pages/ProfileCompletionPage.jsx';
+import { PublicBookingPage } from './pages/PublicBookingPage.jsx';
 import { PublicWebsitePage } from './pages/PublicWebsitePage.jsx';
 import { WebsiteSetupPage } from './pages/WebsiteSetupPage.jsx';
 
@@ -21,6 +23,10 @@ function RootRedirect() {
     );
   }
 
+  if (!creator) {
+    return <LandingPage />;
+  }
+
   return <Navigate to={getRouteForNextStep(nextStep, creator)} replace />;
 }
 
@@ -31,6 +37,7 @@ export function App() {
         <BrowserRouter>
           <Routes>
             <Route path="/" element={<RootRedirect />} />
+            <Route path="/creators" element={<LandingPage />} />
             <Route path="/auth" element={<AuthPage />} />
             <Route path="/forgot-password" element={<AuthPage initialView="FORGOT_REQUEST" />} />
 
@@ -79,7 +86,30 @@ export function App() {
               }
             />
 
+            {[
+              { path: '/dashboard/messages', section: 'messages' },
+              { path: '/dashboard/analytics', section: 'analytics' },
+              { path: '/dashboard/brands', section: 'brands' },
+              { path: '/dashboard/dm-automation', section: 'dm-automation' },
+              { path: '/dashboard/scheduling', section: 'scheduling' },
+              { path: '/dashboard/wallet', section: 'wallet' },
+              { path: '/dashboard/learn', section: 'learn' },
+            ].map((item) => (
+              <Route
+                key={item.path}
+                path={item.path}
+                element={
+                  <ProtectedRoute allowCompletedStep requireProfile>
+                    <DashboardPage section={item.section} />
+                  </ProtectedRoute>
+                }
+              />
+            ))}
+
             <Route path="/c/:username" element={<PublicWebsitePage />} />
+            <Route path="/c/:username/book" element={<PublicBookingPage />} />
+            <Route path="/creator/:username" element={<PublicWebsitePage />} />
+            <Route path="/creator/:username/book" element={<PublicBookingPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </BrowserRouter>

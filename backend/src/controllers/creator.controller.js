@@ -65,6 +65,17 @@ export const completeWebsiteSetup = asyncHandler(async (req, res) => {
     .json(new ApiResponse(STATUS_CODES.OK, data, SUCCESS_MESSAGES.WEBSITE_SETUP_COMPLETED));
 });
 
+export const listPublicCreators = asyncHandler(async (req, res) => {
+  const data = await creatorService.listPublicCreators({
+    search: req.query.search,
+    limit: req.query.limit,
+  });
+
+  res
+    .status(STATUS_CODES.OK)
+    .json(new ApiResponse(STATUS_CODES.OK, data, SUCCESS_MESSAGES.PUBLIC_CREATORS_FETCHED));
+});
+
 export const getPublicWebsite = asyncHandler(async (req, res) => {
   const data = await creatorService.getPublicCreatorWebsite(req.params.username);
 

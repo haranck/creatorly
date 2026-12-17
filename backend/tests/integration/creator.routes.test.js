@@ -201,6 +201,14 @@ describe('Integration tests: Creator profile, upload, website customization, and
 
     const notFoundPublic = await request(app).get('/api/v1/public/creators/nonexistent_creator');
     assert.equal(notFoundPublic.status, 404);
+
+    // Public creators directory lists completed creators without private contact fields
+    const dirRes = await request(app).get('/api/v1/public/creators?search=alex');
+    assert.equal(dirRes.status, 200);
+    assert.equal(dirRes.body.data.creators.length, 1);
+    assert.equal(dirRes.body.data.creators[0].username, 'alex_studio');
+    assert.equal(dirRes.body.data.creators[0].phone, undefined);
+    assert.equal(dirRes.body.data.creators[0].email, undefined);
   });
 
   it('prevents completing website setup before profile completion', async () => {
