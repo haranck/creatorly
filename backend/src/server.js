@@ -36,7 +36,7 @@ async function startServer() {
     console.info('[MongoDB] Connected successfully');
 
     server = app.listen(env.PORT, () => {
-      console.info(`[Server] PurpleMerit auth API listening on port ${env.PORT} (${env.NODE_ENV})`);
+      console.info(`[Server] Creatorly auth API listening on port ${env.PORT} (${env.NODE_ENV})`);
     });
   } catch (error) {
     console.error('[Server] Failed to start:', error.message);

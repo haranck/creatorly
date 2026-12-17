@@ -18,8 +18,8 @@ export function DashboardPage() {
     <div className="page-shell">
       <header className="topbar">
         <div className="brand-mark">
-          <span className="brand-dot">P</span>
-          <span>PurpleMerit</span>
+          <span className="brand-dot">C</span>
+          <span>Creatorly</span>
         </div>
         <div style={{ display: 'flex', gap: '8px' }}>
           <button type="button" className="btn btn-ghost" onClick={signOut}>

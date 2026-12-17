@@ -17,7 +17,7 @@ export function WebsitePreviewCard({ creator, themeColor, fontFamily, showBrowse
   const fullName = `${firstName} ${lastName}`.trim() || 'Creator';
   const username = creator?.username || '';
   const avatarSrc = resolveAssetUrl(creator?.profilePicture);
-  const initials = `${firstName.charAt(0)}${lastName.charAt(0)}`.trim().toUpperCase() || 'PM';
+  const initials = `${firstName.charAt(0)}${lastName.charAt(0)}`.trim().toUpperCase() || 'CR';
 
   return (
     <div
@@ -34,7 +34,7 @@ export function WebsitePreviewCard({ creator, themeColor, fontFamily, showBrowse
             <span />
           </div>
           <div className="preview-url-pill">
-            purplemerit.com/{username ? `c/${username}` : 'creator'}
+            creatorly.com/{username ? `c/${username}` : 'creator'}
           </div>
         </div>
       )}

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { resolveAssetUrl } from '../api/client.js';
 import * as creatorApi from '../api/creator.api.js';
 import { ImageCropModal } from '../components/ImageCropModal.jsx';
+import { OnboardingStepper } from '../components/OnboardingStepper.jsx';
 import { getRouteForNextStep, useAuth } from '../context/AuthContext.jsx';
 
 const USERNAME_PATTERN = /^[a-z0-9](?:[a-z0-9._-]{1,28}[a-z0-9])?$/;
@@ -161,19 +162,21 @@ export function ProfileCompletionPage() {
   };
 
   const initials =
-    `${firstName.trim().charAt(0)}${lastName.trim().charAt(0)}`.toUpperCase() || 'PM';
+    `${firstName.trim().charAt(0)}${lastName.trim().charAt(0)}`.toUpperCase() || 'CR';
 
   return (
     <div className="page-shell">
       <header className="topbar">
         <div className="brand-mark">
-          <span className="brand-dot">P</span>
-          <span>PurpleMerit</span>
+          <span className="brand-dot">C</span>
+          <span>Creatorly</span>
         </div>
         <button type="button" className="btn btn-ghost" onClick={signOut}>
           Log out
         </button>
       </header>
+
+      <OnboardingStepper currentStep="profile" />
 
       <main className="centered-container">
         <section className="card card-wide">

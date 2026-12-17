@@ -21,11 +21,11 @@ export function clearDevEmailOutbox() {
 }
 
 export function buildVerificationOtpEmail({ otp, expiresMinutes }) {
-  const subject = 'Your PurpleMerit verification code';
-  const text = `Your PurpleMerit creator verification code is ${otp}. It expires in ${expiresMinutes} minutes. If you did not request this code, you can safely ignore this email.`;
+  const subject = 'Your Creatorly verification code';
+  const text = `Your Creatorly creator verification code is ${otp}. It expires in ${expiresMinutes} minutes. If you did not request this code, you can safely ignore this email.`;
   const html = `
     <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto;">
-      <h2>Verify your PurpleMerit creator account</h2>
+      <h2>Verify your Creatorly creator account</h2>
       <p>Use the verification code below to continue:</p>
       <p style="font-size: 28px; font-weight: bold; letter-spacing: 6px; margin: 24px 0;">${otp}</p>
       <p>This code expires in ${expiresMinutes} minutes.</p>

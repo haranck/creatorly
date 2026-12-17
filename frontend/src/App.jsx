@@ -13,7 +13,7 @@ function RootRedirect() {
   if (loading) {
     return (
       <div className="centered-container">
-        <p className="subtitle">Loading PurpleMerit...</p>
+        <p className="subtitle">Loading Creatorly...</p>
       </div>
     );
   }

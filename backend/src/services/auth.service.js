@@ -6,13 +6,21 @@ import {
   EMAIL_AUTH_FLOWS,
   OTP_CHANNELS,
   OTP_CONFIG,
+  OTP_PURPOSES,
 } from '../constants/auth.constants.js';
 import { ERROR_MESSAGES, SUCCESS_MESSAGES } from '../constants/messages.js';
 import { STATUS_CODES } from '../constants/statusCodes.js';
 import { Creator } from '../models/Creator.js';
 import { ApiError } from '../utils/ApiError.js';
 import { maskIdentifier, normalizeEmail, normalizePhone } from '../utils/identifier.js';
-import { issueChallenge, resendChallenge, verifyChallenge } from './otp.service.js';
+import { hashPassword, verifyPassword } from '../utils/password.js';
+import {
+  consumeResetToken,
+  issueChallenge,
+  issueResetTokenForChallenge,
+  resendChallenge,
+  verifyChallenge,
+} from './otp.service.js';
 import {
   createSession,
   revokeAllCreatorSessions,
@@ -249,4 +257,197 @@ export async function logoutCurrentSession(rawRefreshToken) {
 export async function logoutAllCreatorSessions(creatorId) {
   const revokedCount = await revokeAllCreatorSessions(creatorId);
   return { revokedSessions: revokedCount };
+}
+
+export async function identifyAccount({ channel, identifier }) {
+  const normalized = normalizeByChannel(identifier, channel);
+  const queryField = channel === OTP_CHANNELS.EMAIL ? 'email' : 'phone';
+
+  const creator = await Creator.findOne({ [queryField]: normalized }).select('+passwordHash');
+
+  return {
+    isNewCreator: !creator,
+    accountFlow: creator ? ACCOUNT_FLOW.EXISTING_ACCOUNT : ACCOUNT_FLOW.NEW_ACCOUNT,
+    hasPassword: Boolean(creator?.passwordHash),
+    channel,
+    identifier: maskIdentifier(normalized, channel),
+  };
+}
+
+export async function registerWithPassword({ channel, identifier, password }) {
+  const normalized = normalizeByChannel(identifier, channel);
+  const queryField = channel === OTP_CHANNELS.EMAIL ? 'email' : 'phone';
+
+  let existing = await Creator.findOne({ [queryField]: normalized }).select('+passwordHash');
+  if (existing?.passwordHash) {
+    throw new ApiError(STATUS_CODES.CONFLICT, ERROR_MESSAGES.PASSWORD_ALREADY_SET);
+  }
+
+  const passwordHash = await hashPassword(password);
+  let creator = existing;
+  let isNewCreator = false;
+
+  if (!creator) {
+    try {
+      creator = await Creator.create({
+        [queryField]: normalized,
+        passwordHash,
+      });
+      isNewCreator = true;
+    } catch (error) {
+      if (error && error.code === 11000) {
+        existing = await Creator.findOne({ [queryField]: normalized }).select('+passwordHash');
+        if (existing?.passwordHash) {
+          throw new ApiError(STATUS_CODES.CONFLICT, ERROR_MESSAGES.PASSWORD_ALREADY_SET);
+        }
+        creator = existing;
+      } else {
+        throw error;
+      }
+    }
+  }
+
+  if (creator && !isNewCreator) {
+    creator.passwordHash = passwordHash;
+    await creator.save();
+  }
+
+  await issueChallenge({
+    creatorId: creator._id,
+    identifier: normalized,
+    channel,
+    purpose: OTP_PURPOSES.LOGIN,
+  });
+
+  return {
+    statusCode: isNewCreator ? STATUS_CODES.CREATED : STATUS_CODES.OK,
+    data: {
+      isNewCreator,
+      accountFlow: isNewCreator ? ACCOUNT_FLOW.NEW_ACCOUNT : ACCOUNT_FLOW.EXISTING_ACCOUNT,
+      channel,
+      identifier: maskIdentifier(normalized, channel),
+      nextStep: AUTH_NEXT_STEPS.OTP_VERIFICATION,
+      expiresInSeconds: OTP_CONFIG.EXPIRY_SECONDS,
+      resendCooldownSeconds: OTP_CONFIG.RESEND_COOLDOWN_SECONDS,
+    },
+  };
+}
+
+export async function loginWithPassword({ channel, identifier, password, metadata }) {
+  const normalized = normalizeByChannel(identifier, channel);
+  const queryField = channel === OTP_CHANNELS.EMAIL ? 'email' : 'phone';
+
+  const creator = await Creator.findOne({ [queryField]: normalized }).select('+passwordHash');
+  if (!creator) {
+    throw new ApiError(STATUS_CODES.NOT_FOUND, ERROR_MESSAGES.CREATOR_NOT_FOUND);
+  }
+
+  if (!creator.passwordHash) {
+    throw new ApiError(STATUS_CODES.BAD_REQUEST, ERROR_MESSAGES.PASSWORD_NOT_SET);
+  }
+
+  const valid = await verifyPassword(password, creator.passwordHash);
+  if (!valid) {
+    throw new ApiError(STATUS_CODES.UNAUTHORIZED, ERROR_MESSAGES.INCORRECT_PASSWORD);
+  }
+
+  if (creator.accountStatus !== ACCOUNT_STATUS.ACTIVE) {
+    creator.accountStatus = ACCOUNT_STATUS.ACTIVE;
+    await creator.save();
+  }
+
+  const cleanCreator = await Creator.findById(creator._id);
+  const { accessToken, refreshToken } = await createSession(creator._id, metadata);
+
+  return {
+    creator: cleanCreator,
+    accessToken,
+    refreshToken,
+    nextStep: getPostAuthNextStep(cleanCreator),
+  };
+}
+
+export async function requestPasswordReset({ channel, identifier }) {
+  const normalized = normalizeByChannel(identifier, channel);
+  const queryField = channel === OTP_CHANNELS.EMAIL ? 'email' : 'phone';
+
+  const creator = await Creator.findOne({ [queryField]: normalized });
+  if (!creator) {
+    throw new ApiError(STATUS_CODES.NOT_FOUND, ERROR_MESSAGES.CREATOR_NOT_FOUND);
+  }
+
+  await issueChallenge({
+    creatorId: creator._id,
+    identifier: normalized,
+    channel,
+    purpose: OTP_PURPOSES.PASSWORD_RESET,
+  });
+
+  return {
+    channel,
+    identifier: maskIdentifier(normalized, channel),
+    expiresInSeconds: OTP_CONFIG.EXPIRY_SECONDS,
+    resendCooldownSeconds: OTP_CONFIG.RESEND_COOLDOWN_SECONDS,
+  };
+}
+
+export async function resendPasswordResetCode({ channel, identifier }) {
+  const normalized = normalizeByChannel(identifier, channel);
+
+  await resendChallenge({
+    identifier: normalized,
+    channel,
+    purpose: OTP_PURPOSES.PASSWORD_RESET,
+  });
+
+  return {
+    channel,
+    identifier: maskIdentifier(normalized, channel),
+    expiresInSeconds: OTP_CONFIG.EXPIRY_SECONDS,
+    resendCooldownSeconds: OTP_CONFIG.RESEND_COOLDOWN_SECONDS,
+  };
+}
+
+export async function verifyPasswordResetCode({ channel, identifier, otp }) {
+  const normalized = normalizeByChannel(identifier, channel);
+
+  const verifiedChallenge = await verifyChallenge({
+    identifier: normalized,
+    channel,
+    otp,
+    purpose: OTP_PURPOSES.PASSWORD_RESET,
+  });
+
+  const resetToken = await issueResetTokenForChallenge(verifiedChallenge._id);
+
+  return {
+    resetToken,
+    expiresInSeconds: OTP_CONFIG.RESET_TOKEN_EXPIRY_SECONDS,
+  };
+}
+
+export async function resetCreatorPassword({ resetToken, password }) {
+  const challenge = await consumeResetToken(resetToken);
+
+  const creatorQuery = challenge.creatorId
+    ? { _id: challenge.creatorId }
+    : {
+        [challenge.channel === OTP_CHANNELS.EMAIL ? 'email' : 'phone']: challenge.identifier,
+      };
+
+  const creator = await Creator.findOne(creatorQuery).select('+passwordHash');
+  if (!creator) {
+    throw new ApiError(STATUS_CODES.NOT_FOUND, ERROR_MESSAGES.CREATOR_NOT_FOUND);
+  }
+
+  creator.passwordHash = await hashPassword(password);
+  creator.accountStatus = ACCOUNT_STATUS.ACTIVE;
+  if (challenge.channel === OTP_CHANNELS.EMAIL) {
+    creator.emailVerified = true;
+  } else if (challenge.channel === OTP_CHANNELS.PHONE) {
+    creator.phoneVerified = true;
+  }
+  await creator.save();
+
+  await revokeAllCreatorSessions(creator._id);
 }

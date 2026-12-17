@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 process.env.NODE_ENV = 'test';
-process.env.MONGODB_URI = 'mongodb://127.0.0.1:27017/purplemerit_unit';
+process.env.MONGODB_URI = 'mongodb://127.0.0.1:27017/creatorly_unit';
 process.env.CLIENT_URL = 'http://localhost:5173';
 process.env.JWT_ACCESS_SECRET = 'unit_test_access_secret_at_least_16';
 process.env.JWT_REFRESH_SECRET = 'unit_test_refresh_secret_at_least_16';
@@ -26,7 +26,7 @@ describe('Unit tests: environment, identifiers, and OTP utilities', () => {
   });
 
   it('masks identifiers cleanly without exposing full values', () => {
-    assert.equal(maskIdentifier('creator@purplemerit.com', 'EMAIL'), 'cr*****@purplemerit.com');
+    assert.equal(maskIdentifier('creator@creatorly.com', 'EMAIL'), 'cr*****@creatorly.com');
     assert.equal(maskIdentifier('+919876543210', 'PHONE'), '+91****10');
   });
 
@@ -54,7 +54,7 @@ describe('Unit tests: environment, identifiers, and OTP utilities', () => {
       validateEnv({
         NODE_ENV: 'production',
         MONGODB_URI: 'mongodb+srv://cluster/db',
-        CLIENT_URL: 'https://purplemerit.com',
+        CLIENT_URL: 'https://creatorly.com',
         JWT_ACCESS_SECRET: 'short',
         JWT_REFRESH_SECRET: 'short2',
         SMS_PROVIDER: 'custom',
@@ -65,7 +65,7 @@ describe('Unit tests: environment, identifiers, and OTP utilities', () => {
       validateEnv({
         NODE_ENV: 'production',
         MONGODB_URI: 'mongodb+srv://cluster/db',
-        CLIENT_URL: 'https://purplemerit.com',
+        CLIENT_URL: 'https://creatorly.com',
         JWT_ACCESS_SECRET: 'a'.repeat(32),
         JWT_REFRESH_SECRET: 'b'.repeat(32),
         SMS_PROVIDER: 'dev',
@@ -85,7 +85,7 @@ describe('Unit tests: environment, identifiers, and OTP utilities', () => {
     const valid = validateEnv({
       NODE_ENV: 'production',
       MONGODB_URI: 'mongodb+srv://cluster/db',
-      CLIENT_URL: 'https://purplemerit.com',
+      CLIENT_URL: 'https://creatorly.com',
       JWT_ACCESS_SECRET: 'a'.repeat(32),
       JWT_REFRESH_SECRET: 'b'.repeat(32),
       SMS_PROVIDER: 'twilio',

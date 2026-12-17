@@ -20,7 +20,7 @@ export function clearDevSmsOutbox() {
 }
 
 function buildOtpSmsMessage({ otp, expiresMinutes }) {
-  return `Your PurpleMerit verification code is ${otp}. Valid for ${expiresMinutes} minutes.`;
+  return `Your Creatorly verification code is ${otp}. Valid for ${expiresMinutes} minutes.`;
 }
 
 async function dispatchExternalSms({ to, message }) {

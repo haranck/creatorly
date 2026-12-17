@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { OTP_CHANNELS, OTP_CONFIG } from '../constants/auth.constants.js';
 import { ERROR_MESSAGES } from '../constants/messages.js';
 import { normalizeEmail, normalizePhone } from '../utils/identifier.js';
+import { isStrongPassword } from '../utils/password.js';
 
 const emailField = z
   .string({
@@ -99,4 +100,97 @@ export const otpResendSchema = z.object({
         .min(1, ERROR_MESSAGES.MISSING_FIELDS),
     })
     .superRefine(validateIdentifierForChannel),
+});
+
+const strongPasswordField = z
+  .string({
+    required_error: ERROR_MESSAGES.MISSING_FIELDS,
+    invalid_type_error: ERROR_MESSAGES.WEAK_PASSWORD,
+  })
+  .refine((val) => isStrongPassword(val), ERROR_MESSAGES.WEAK_PASSWORD);
+
+export const identifyAccountSchema = otpResendSchema;
+
+export const passwordRegisterSchema = z.object({
+  body: z
+    .object({
+      channel: channelField,
+      identifier: z
+        .string({
+          required_error: ERROR_MESSAGES.MISSING_FIELDS,
+          invalid_type_error: ERROR_MESSAGES.MISSING_FIELDS,
+        })
+        .trim()
+        .min(1, ERROR_MESSAGES.MISSING_FIELDS),
+      password: strongPasswordField,
+      confirmPassword: z
+        .string({
+          required_error: ERROR_MESSAGES.MISSING_FIELDS,
+          invalid_type_error: ERROR_MESSAGES.MISSING_FIELDS,
+        })
+        .min(1, ERROR_MESSAGES.MISSING_FIELDS),
+    })
+    .superRefine((data, ctx) => {
+      validateIdentifierForChannel(data, ctx);
+      if (data.password !== data.confirmPassword) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['confirmPassword'],
+          message: ERROR_MESSAGES.PASSWORD_MISMATCH,
+        });
+      }
+    }),
+});
+
+export const passwordLoginSchema = z.object({
+  body: z
+    .object({
+      channel: channelField,
+      identifier: z
+        .string({
+          required_error: ERROR_MESSAGES.MISSING_FIELDS,
+          invalid_type_error: ERROR_MESSAGES.MISSING_FIELDS,
+        })
+        .trim()
+        .min(1, ERROR_MESSAGES.MISSING_FIELDS),
+      password: z
+        .string({
+          required_error: ERROR_MESSAGES.MISSING_FIELDS,
+          invalid_type_error: ERROR_MESSAGES.MISSING_FIELDS,
+        })
+        .min(1, ERROR_MESSAGES.MISSING_FIELDS),
+    })
+    .superRefine(validateIdentifierForChannel),
+});
+
+export const forgotPasswordSchema = otpResendSchema;
+export const forgotPasswordVerifySchema = otpVerifySchema;
+
+export const resetPasswordSchema = z.object({
+  body: z
+    .object({
+      resetToken: z
+        .string({
+          required_error: ERROR_MESSAGES.INVALID_RESET_TOKEN,
+          invalid_type_error: ERROR_MESSAGES.INVALID_RESET_TOKEN,
+        })
+        .trim()
+        .min(1, ERROR_MESSAGES.INVALID_RESET_TOKEN),
+      password: strongPasswordField,
+      confirmPassword: z
+        .string({
+          required_error: ERROR_MESSAGES.MISSING_FIELDS,
+          invalid_type_error: ERROR_MESSAGES.MISSING_FIELDS,
+        })
+        .min(1, ERROR_MESSAGES.MISSING_FIELDS),
+    })
+    .superRefine((data, ctx) => {
+      if (data.password !== data.confirmPassword) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['confirmPassword'],
+          message: ERROR_MESSAGES.PASSWORD_MISMATCH,
+        });
+      }
+    }),
 });

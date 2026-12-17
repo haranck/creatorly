@@ -66,7 +66,7 @@ export async function startTestMongo() {
 
   await waitForPort(port);
 
-  const uri = `mongodb://127.0.0.1:${port}/purplemerit_test`;
+  const uri = `mongodb://127.0.0.1:${port}/creatorly_test`;
 
   const stop = async () => {
     if (!mongod.killed) {

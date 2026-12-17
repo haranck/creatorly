@@ -1,5 +1,5 @@
 export const SUCCESS_MESSAGES = Object.freeze({
-  HEALTH_OK: 'PurpleMerit authentication service is healthy',
+  HEALTH_OK: 'Creatorly authentication service is healthy',
   EMAIL_NEW_ACCOUNT_IDENTIFIED:
     'New creator email registered. Verification flow pending confirmation.',
   EMAIL_EXISTING_ACCOUNT_IDENTIFIED:
@@ -20,6 +20,12 @@ export const SUCCESS_MESSAGES = Object.freeze({
   WEBSITE_SETTINGS_UPDATED: 'Website customization saved successfully',
   WEBSITE_SETUP_COMPLETED: 'Your website is ready',
   PUBLIC_WEBSITE_FETCHED: 'Creator website retrieved successfully',
+  ACCOUNT_IDENTIFIED: 'Creator account checked successfully',
+  PASSWORD_REGISTERED: 'Password created. Please verify your code to continue',
+  PASSWORD_LOGIN_SUCCESS: 'Signed in successfully',
+  PASSWORD_RESET_OTP_SENT: 'Password reset verification code sent',
+  PASSWORD_RESET_CODE_VERIFIED: 'Verification code confirmed. You may now set a new password',
+  PASSWORD_RESET_SUCCESS: 'Password updated successfully. Please sign in with your new password',
 });
 
 export const ERROR_MESSAGES = Object.freeze({
@@ -59,4 +65,13 @@ export const ERROR_MESSAGES = Object.freeze({
   IMAGE_TOO_LARGE: 'Profile picture must be 5MB or smaller',
   PROFILE_INCOMPLETE: 'Please complete your creator profile first',
   WEBSITE_NOT_FOUND: 'Creator website not found',
+  WEAK_PASSWORD:
+    'Password must be at least 8 characters and include uppercase, lowercase, and a number',
+  PASSWORD_MISMATCH: 'Passwords do not match',
+  INCORRECT_PASSWORD: 'Incorrect password. Please check and try again',
+  PASSWORD_NOT_SET: 'No password is set for this account yet. Please verify with OTP or reset password',
+  PASSWORD_ALREADY_SET: 'An account with a password already exists. Please sign in instead',
+  INVALID_RESET_TOKEN: 'Invalid or expired password reset token',
+  RESET_TOKEN_USED: 'This password reset token has already been used. Please request a new code',
+  EXPIRED_RESET_TOKEN: 'Password reset session has expired. Please request a new code',
 });

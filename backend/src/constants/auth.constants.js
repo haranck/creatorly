@@ -13,6 +13,11 @@ export const OTP_CHANNELS = Object.freeze({
   PHONE: 'PHONE',
 });
 
+export const OTP_PURPOSES = Object.freeze({
+  LOGIN: 'LOGIN',
+  PASSWORD_RESET: 'PASSWORD_RESET',
+});
+
 export const EMAIL_AUTH_FLOWS = Object.freeze({
   PENDING_VERIFICATION: 'pending_verification',
   OTP: 'otp',
@@ -34,6 +39,7 @@ export const COOKIE_NAMES = Object.freeze({
 export const OTP_CONFIG = Object.freeze({
   LENGTH: 6,
   EXPIRY_SECONDS: 5 * 60,
+  RESET_TOKEN_EXPIRY_SECONDS: 10 * 60,
   MAX_ATTEMPTS: 5,
   RESEND_COOLDOWN_SECONDS: 60,
   MAX_RESENDS: 5,

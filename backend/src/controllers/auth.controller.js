@@ -109,3 +109,71 @@ export const logoutAll = asyncHandler(async (req, res) => {
     .status(STATUS_CODES.OK)
     .json(new ApiResponse(STATUS_CODES.OK, data, SUCCESS_MESSAGES.LOGOUT_ALL_SUCCESS));
 });
+
+export const identifyAccount = asyncHandler(async (req, res) => {
+  const data = await authService.identifyAccount(req.body);
+
+  res
+    .status(STATUS_CODES.OK)
+    .json(new ApiResponse(STATUS_CODES.OK, data, SUCCESS_MESSAGES.ACCOUNT_IDENTIFIED));
+});
+
+export const registerWithPassword = asyncHandler(async (req, res) => {
+  const result = await authService.registerWithPassword(req.body);
+
+  res
+    .status(result.statusCode)
+    .json(new ApiResponse(result.statusCode, result.data, SUCCESS_MESSAGES.PASSWORD_REGISTERED));
+});
+
+export const loginWithPassword = asyncHandler(async (req, res) => {
+  const { creator, accessToken, refreshToken, nextStep } = await authService.loginWithPassword({
+    ...req.body,
+    metadata: getRequestMetadata(req),
+  });
+
+  setAuthCookies(res, { accessToken, refreshToken });
+
+  res
+    .status(STATUS_CODES.OK)
+    .json(
+      new ApiResponse(
+        STATUS_CODES.OK,
+        { creator, nextStep },
+        SUCCESS_MESSAGES.PASSWORD_LOGIN_SUCCESS
+      )
+    );
+});
+
+export const forgotPassword = asyncHandler(async (req, res) => {
+  const data = await authService.requestPasswordReset(req.body);
+
+  res
+    .status(STATUS_CODES.OK)
+    .json(new ApiResponse(STATUS_CODES.OK, data, SUCCESS_MESSAGES.PASSWORD_RESET_OTP_SENT));
+});
+
+export const resendForgotPassword = asyncHandler(async (req, res) => {
+  const data = await authService.resendPasswordResetCode(req.body);
+
+  res
+    .status(STATUS_CODES.OK)
+    .json(new ApiResponse(STATUS_CODES.OK, data, SUCCESS_MESSAGES.OTP_RESENT));
+});
+
+export const verifyForgotPassword = asyncHandler(async (req, res) => {
+  const data = await authService.verifyPasswordResetCode(req.body);
+
+  res
+    .status(STATUS_CODES.OK)
+    .json(new ApiResponse(STATUS_CODES.OK, data, SUCCESS_MESSAGES.PASSWORD_RESET_CODE_VERIFIED));
+});
+
+export const resetPassword = asyncHandler(async (req, res) => {
+  await authService.resetCreatorPassword(req.body);
+  clearAuthCookies(res);
+
+  res
+    .status(STATUS_CODES.OK)
+    .json(new ApiResponse(STATUS_CODES.OK, {}, SUCCESS_MESSAGES.PASSWORD_RESET_SUCCESS));
+});

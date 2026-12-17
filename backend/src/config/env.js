@@ -44,10 +44,10 @@ const envSchema = z
     SMTP_PORT: z.coerce.number().int().min(1).max(65535).optional().default(587),
     SMTP_USER: z.string().trim().optional().default(''),
     SMTP_PASS: z.string().trim().optional().default(''),
-    EMAIL_FROM: z.string().trim().email().optional().default('no-reply@purplemerit.com'),
+    EMAIL_FROM: z.string().trim().email().optional().default('no-reply@creatorly.com'),
     SMS_PROVIDER: z.enum(['dev', 'twilio', 'msg91', 'custom']).default('dev'),
     SMS_API_KEY: z.string().trim().optional().default(''),
-    SMS_SENDER_ID: z.string().trim().optional().default('PurpleMerit'),
+    SMS_SENDER_ID: z.string().trim().optional().default('Creatorly'),
     SMS_WEBHOOK_URL: z.string().trim().optional().default(''),
   })
   .superRefine((data, ctx) => {

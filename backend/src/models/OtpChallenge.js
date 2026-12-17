@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { OTP_CHANNELS } from '../constants/auth.constants.js';
+import { OTP_CHANNELS, OTP_PURPOSES } from '../constants/auth.constants.js';
 
 const otpChallengeSchema = new mongoose.Schema(
   {
@@ -18,6 +18,11 @@ const otpChallengeSchema = new mongoose.Schema(
       type: String,
       enum: Object.values(OTP_CHANNELS),
       required: true,
+    },
+    purpose: {
+      type: String,
+      enum: Object.values(OTP_PURPOSES),
+      default: OTP_PURPOSES.LOGIN,
     },
     hashedOtp: {
       type: String,
@@ -47,6 +52,19 @@ const otpChallengeSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    resetTokenHash: {
+      type: String,
+      default: undefined,
+      select: false,
+    },
+    resetTokenExpiresAt: {
+      type: Date,
+      default: null,
+    },
+    resetTokenUsedAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true,
@@ -54,7 +72,8 @@ const otpChallengeSchema = new mongoose.Schema(
   }
 );
 
-otpChallengeSchema.index({ identifier: 1, channel: 1, verifiedAt: 1 });
+otpChallengeSchema.index({ identifier: 1, channel: 1, purpose: 1, verifiedAt: 1 });
+otpChallengeSchema.index({ resetTokenHash: 1 }, { sparse: true });
 // Purge stale OTP documents 1 hour after logical expiry so expired-OTP checks still return accurate feedback
 otpChallengeSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 3600 });
 

@@ -8,7 +8,7 @@ export function ProtectedRoute({ children, allowCompletedStep = false, requirePr
   if (loading) {
     return (
       <div className="centered-container">
-        <p className="subtitle">Loading your PurpleMerit workspace...</p>
+        <p className="subtitle">Loading your Creatorly workspace...</p>
       </div>
     );
   }

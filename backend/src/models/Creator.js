@@ -34,6 +34,11 @@ const creatorSchema = new mongoose.Schema(
       enum: Object.values(ACCOUNT_STATUS),
       default: ACCOUNT_STATUS.PENDING,
     },
+    passwordHash: {
+      type: String,
+      select: false,
+      default: undefined,
+    },
     profileCompleted: {
       type: Boolean,
       default: false,

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Check } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import * as creatorApi from '../api/creator.api.js';
+import { OnboardingStepper } from '../components/OnboardingStepper.jsx';
 import { WebsitePreviewCard } from '../components/WebsitePreviewCard.jsx';
 import {
   FONT_OPTIONS,
@@ -94,13 +95,15 @@ export function WebsiteSetupPage() {
     <div className="page-shell">
       <header className="topbar">
         <div className="brand-mark">
-          <span className="brand-dot">P</span>
-          <span>PurpleMerit</span>
+          <span className="brand-dot">C</span>
+          <span>Creatorly</span>
         </div>
         <button type="button" className="btn btn-ghost" onClick={signOut}>
           Log out
         </button>
       </header>
+
+      <OnboardingStepper currentStep="website" />
 
       <main className="website-builder-wrap">
         <div style={{ marginBottom: '26px' }}>

@@ -39,8 +39,8 @@ export function PublicWebsitePage() {
     <div className="page-shell">
       <header className="topbar">
         <Link to="/" className="brand-mark">
-          <span className="brand-dot">P</span>
-          <span>PurpleMerit</span>
+          <span className="brand-dot">C</span>
+          <span>Creatorly</span>
         </Link>
         <Link to="/auth" className="btn btn-ghost">
           Creator Login

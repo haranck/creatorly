@@ -1,10 +1,11 @@
+import crypto from 'node:crypto';
 import { env } from '../config/env.js';
-import { OTP_CHANNELS, OTP_CONFIG } from '../constants/auth.constants.js';
+import { OTP_CHANNELS, OTP_CONFIG, OTP_PURPOSES } from '../constants/auth.constants.js';
 import { ERROR_MESSAGES } from '../constants/messages.js';
 import { STATUS_CODES } from '../constants/statusCodes.js';
 import { OtpChallenge } from '../models/OtpChallenge.js';
 import { ApiError } from '../utils/ApiError.js';
-import { generateNumericOtp, hashOtp, verifyHashedOtp } from '../utils/generateOtp.js';
+import { generateNumericOtp, hashOtp, hashToken, verifyHashedOtp } from '../utils/generateOtp.js';
 import { sendVerificationOtpEmail } from './email.service.js';
 import { sendVerificationOtpSms } from './sms.service.js';
 
@@ -41,11 +42,17 @@ function assertCooldownAndResendLimits(challenge, nowMs) {
   }
 }
 
-export async function issueChallenge({ creatorId, identifier, channel }) {
+export async function issueChallenge({
+  creatorId,
+  identifier,
+  channel,
+  purpose = OTP_PURPOSES.LOGIN,
+}) {
   const now = new Date();
   const existing = await OtpChallenge.findOne({
     identifier,
     channel,
+    purpose,
     verifiedAt: null,
   }).sort({ createdAt: -1 });
 
@@ -75,6 +82,7 @@ export async function issueChallenge({ creatorId, identifier, channel }) {
     creatorId,
     identifier,
     channel,
+    purpose,
     hashedOtp,
     expiresAt,
     attempts: 0,
@@ -83,11 +91,16 @@ export async function issueChallenge({ creatorId, identifier, channel }) {
   });
 }
 
-export async function resendChallenge({ identifier, channel }) {
+export async function resendChallenge({
+  identifier,
+  channel,
+  purpose = OTP_PURPOSES.LOGIN,
+}) {
   const now = new Date();
   const challenge = await OtpChallenge.findOne({
     identifier,
     channel,
+    purpose,
     verifiedAt: null,
   }).sort({ createdAt: -1 });
 
@@ -113,10 +126,16 @@ export async function resendChallenge({ identifier, channel }) {
   return challenge;
 }
 
-export async function verifyChallenge({ identifier, channel, otp }) {
+export async function verifyChallenge({
+  identifier,
+  channel,
+  otp,
+  purpose = OTP_PURPOSES.LOGIN,
+}) {
   const challenge = await OtpChallenge.findOne({
     identifier,
     channel,
+    purpose,
     verifiedAt: null,
   })
     .sort({ createdAt: -1 })
@@ -167,4 +186,56 @@ export async function verifyChallenge({ identifier, channel, otp }) {
   }
 
   return verifiedChallenge;
+}
+
+export async function issueResetTokenForChallenge(challengeId) {
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  const tokenHash = hashToken(rawToken);
+  const resetTokenExpiresAt = new Date(Date.now() + OTP_CONFIG.RESET_TOKEN_EXPIRY_SECONDS * 1000);
+
+  await OtpChallenge.findByIdAndUpdate(challengeId, {
+    $set: {
+      resetTokenHash: tokenHash,
+      resetTokenExpiresAt,
+      resetTokenUsedAt: null,
+    },
+  });
+
+  return rawToken;
+}
+
+export async function consumeResetToken(rawResetToken) {
+  if (!rawResetToken) {
+    throw new ApiError(STATUS_CODES.BAD_REQUEST, ERROR_MESSAGES.INVALID_RESET_TOKEN);
+  }
+
+  const tokenHash = hashToken(rawResetToken);
+  const challenge = await OtpChallenge.findOne({
+    resetTokenHash: tokenHash,
+    purpose: OTP_PURPOSES.PASSWORD_RESET,
+  }).select('+resetTokenHash');
+
+  if (!challenge) {
+    throw new ApiError(STATUS_CODES.BAD_REQUEST, ERROR_MESSAGES.INVALID_RESET_TOKEN);
+  }
+
+  if (challenge.resetTokenUsedAt) {
+    throw new ApiError(STATUS_CODES.BAD_REQUEST, ERROR_MESSAGES.RESET_TOKEN_USED);
+  }
+
+  if (!challenge.resetTokenExpiresAt || challenge.resetTokenExpiresAt <= new Date()) {
+    throw new ApiError(STATUS_CODES.BAD_REQUEST, ERROR_MESSAGES.EXPIRED_RESET_TOKEN);
+  }
+
+  const consumed = await OtpChallenge.findOneAndUpdate(
+    { _id: challenge._id, resetTokenUsedAt: null },
+    { $set: { resetTokenUsedAt: new Date() } },
+    { new: true }
+  );
+
+  if (!consumed) {
+    throw new ApiError(STATUS_CODES.BAD_REQUEST, ERROR_MESSAGES.RESET_TOKEN_USED);
+  }
+
+  return consumed;
 }
