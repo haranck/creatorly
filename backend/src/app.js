@@ -2,7 +2,7 @@ import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
-import { env } from './config/env.js';
+import { clientOrigins, env } from './config/env.js';
 import { verifyCsrfOrigin } from './middlewares/auth.middleware.js';
 import { errorHandler, notFoundHandler } from './middlewares/error.middleware.js';
 import { apiRouter, healthHandler } from './routes/index.js';
@@ -19,7 +19,7 @@ export function createApp() {
   );
   app.use(
     cors({
-      origin: env.CLIENT_URL,
+      origin: [...clientOrigins],
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     })

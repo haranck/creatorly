@@ -1,4 +1,7 @@
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+const DEFAULT_API_BASE_URL = import.meta.env.PROD
+  ? 'https://creatorly-8em4.onrender.com'
+  : '';
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL).replace(/\/$/, '');
 
 export class ApiClientError extends Error {
   constructor(status, message, data = {}) {

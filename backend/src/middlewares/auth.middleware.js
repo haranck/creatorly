@@ -1,4 +1,4 @@
-import { env } from '../config/env.js';
+import { clientOrigins, env } from '../config/env.js';
 import { COOKIE_NAMES } from '../constants/auth.constants.js';
 import { ERROR_MESSAGES } from '../constants/messages.js';
 import { STATUS_CODES } from '../constants/statusCodes.js';
@@ -29,11 +29,10 @@ export function verifyCsrfOrigin(req, _res, next) {
     return next();
   }
 
-  const allowedOrigin = new URL(env.CLIENT_URL).origin;
   const requestOrigin = req.get('origin');
 
   if (requestOrigin) {
-    if (requestOrigin !== allowedOrigin) {
+    if (!clientOrigins.has(requestOrigin)) {
       return next(new ApiError(STATUS_CODES.FORBIDDEN, ERROR_MESSAGES.CSRF_ORIGIN_MISMATCH));
     }
     return next();
@@ -43,7 +42,7 @@ export function verifyCsrfOrigin(req, _res, next) {
   if (referer) {
     try {
       const refererOrigin = new URL(referer).origin;
-      if (refererOrigin !== allowedOrigin) {
+      if (!clientOrigins.has(refererOrigin)) {
         return next(new ApiError(STATUS_CODES.FORBIDDEN, ERROR_MESSAGES.CSRF_ORIGIN_MISMATCH));
       }
     } catch {

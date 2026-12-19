@@ -72,6 +72,24 @@ describe('Integration tests: Creator Authentication API (Phone OTP + Deferred Em
     assert.equal(res.body.data.database, 'connected');
   });
 
+  it('allows the deployed Vercel origin for credentialed CORS and state-changing requests', async () => {
+    const origin = 'https://creatorly-nu.vercel.app';
+    const preflight = await request(app)
+      .options('/api/v1/auth/identify')
+      .set('Origin', origin)
+      .set('Access-Control-Request-Method', 'POST');
+
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers['access-control-allow-origin'], origin);
+    assert.equal(preflight.headers['access-control-allow-credentials'], 'true');
+
+    const response = await request(app)
+      .post('/api/v1/auth/identify')
+      .set('Origin', origin)
+      .send({});
+    assert.notEqual(response.status, 403);
+  });
+
   it('POST /api/v1/auth/email/continue distinguishes new vs existing creator without inventing unconfirmed auth', async () => {
     const first = await request(app)
       .post('/api/v1/auth/email/continue')

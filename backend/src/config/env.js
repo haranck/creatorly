@@ -96,3 +96,7 @@ export function validateEnv(rawEnv = process.env) {
 }
 
 export const env = validateEnv(process.env);
+export const clientOrigins = new Set([
+  new URL(env.CLIENT_URL).origin,
+  'https://creatorly-nu.vercel.app',
+]);
