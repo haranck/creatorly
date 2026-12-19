@@ -73,7 +73,7 @@ describe('Integration tests: Creator Authentication API (Phone OTP + Deferred Em
   });
 
   it('allows the deployed Vercel origin for credentialed CORS and state-changing requests', async () => {
-    const origin = 'https://creatorly-nu.vercel.app';
+    const origin = 'https://creatorly-7ec3b38cc-harankrishna03-gmailcoms-projects.vercel.app';
     const preflight = await request(app)
       .options('/api/v1/auth/identify')
       .set('Origin', origin)
